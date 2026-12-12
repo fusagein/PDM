@@ -88,7 +88,7 @@ fun HomeTab(
                         )
                     }
                     IconCircle(PdmIcons.Help, "Help", onHelp, size = 34.dp, iconSize = 16.dp, bordered = false)
-                    IconCircle(PdmIcons.Gear, "Settings", onSettings, size = 34.dp, iconSize = 16.dp, bordered = false)
+                    IconCircle(PdmIcons.Gear, "Open settings", onSettings, size = 34.dp, iconSize = 16.dp, bordered = false)
                 }
                 Spacer(Modifier.height(Space.lg))
             }

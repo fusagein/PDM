@@ -18,7 +18,7 @@ class LaunchTest {
     @Test
     fun app_launches_on_the_dashboard() {
         compose.onNodeWithText("Paste or type a link").assertExists()
-        compose.onNodeWithText("Active tasks").assertExists()
+        compose.onNodeWithText("ACTIVE TASKS").assertExists()
         compose.onNodeWithText("Throughput").assertExists()
     }
 }

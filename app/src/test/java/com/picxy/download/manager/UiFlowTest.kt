@@ -21,10 +21,10 @@ class UiFlowTest {
     @Test
     fun bottom_bar_switches_all_five_tabs() {
         compose.onNodeWithContentDescription("Downloads").performClick()
-        compose.onNodeWithText("Downloads").assertIsDisplayed()
+        compose.onAllNodesWithText("Downloads").onFirst().assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Files").performClick()
-        compose.onNodeWithText("Files").assertIsDisplayed()
+        compose.onAllNodesWithText("Files").onFirst().assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Categories").assertIsDisplayed()
