@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="pdm_downloads" path="Download/" />
+    <files-path name="pdm_internal" path="." />
+    <cache-path name="pdm_cache" path="." />
+</paths>
