@@ -10,8 +10,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import com.picxy.download.manager.crash.CrashHandler
+import com.picxy.download.manager.ui.CrashScreen
 import com.picxy.download.manager.ui.PdmRoot
 import com.picxy.download.manager.ui.theme.PdmTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,9 +42,36 @@ class MainActivity : ComponentActivity() {
         consume(intent)
         askForPermissions()
 
+        val crashReport = CrashHandler.read(this)
+
         setContent {
             PdmTheme {
-                PdmRoot(pendingUrl)
+                var crash by remember { mutableStateOf(crashReport) }
+
+                if (crash != null) {
+                    CrashScreen(
+                        report = crash!!,
+                        onDismiss = {
+                            CrashHandler.clear(this)
+                            crash = null
+                        },
+                        onShare = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "PDM crash report")
+                                putExtra(Intent.EXTRA_TEXT, crash)
+                            }
+                            runCatching {
+                                startActivity(Intent.createChooser(share, "Share crash report"))
+                            }
+                        }
+                    )
+                } else {
+                    PdmRoot(
+                        pendingUrl = pendingUrl,
+                        onShowCrash = { crash = CrashHandler.read(this) ?: "No crash has been recorded." }
+                    )
+                }
             }
         }
     }
@@ -53,8 +86,7 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         val url = when (intent.action) {
             Intent.ACTION_VIEW -> intent.dataString?.takeIf { isHttp(it) }
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
-                ?.let { LINK.find(it)?.value }
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { LINK.find(it)?.value }
             else -> null
         }
         if (url != null) pendingUrl.value = url

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -32,23 +33,29 @@ class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observer: Job? = null
+    private val announced = HashSet<String>()
 
     override fun onCreate() {
         super.onCreate()
-        createChannel()
-        runCatching { startForeground(NOTIFICATION_ID, build(emptyList())) }
+        createChannels()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always (re)post the foreground notification first: Android kills the process if a
+        // service started with startForegroundService() never calls startForeground().
+        startForegroundCompat(build(emptyList()))
+
         when (intent?.action) {
             ACTION_PAUSE -> intent.getStringExtra(EXTRA_ID)?.let { PdmApp.instance.engine.pause(it) }
             ACTION_RESUME -> intent.getStringExtra(EXTRA_ID)?.let { PdmApp.instance.engine.start(it) }
             ACTION_CANCEL -> intent.getStringExtra(EXTRA_ID)?.let { PdmApp.instance.engine.remove(it) }
+            ACTION_PAUSE_ALL -> PdmApp.instance.engine.pauseAll()
         }
 
         if (observer == null) {
             observer = scope.launch {
                 PdmApp.instance.store.items.collectLatest { list ->
+                    announceFinished(list)
                     val running = list.filter { it.status.isRunning }
                     if (running.isEmpty()) {
                         stopSelfSafely()
@@ -68,10 +75,48 @@ class DownloadService : Service() {
         super.onDestroy()
     }
 
+    private fun announceFinished(items: List<DownloadItem>) {
+        val settings = PdmApp.instance.settings.value
+        items.filter { it.status == DStatus.COMPLETED && it.id !in announced }.forEach { item ->
+            announced.add(item.id)
+            if (item.finishedAt > 0 && System.currentTimeMillis() - item.finishedAt > 60_000L) return@forEach
+            val intent = Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val notification = NotificationCompat.Builder(this, CHANNEL_DONE)
+                .setSmallIcon(R.drawable.ic_stat_pdm)
+                .setContentTitle("Download complete")
+                .setContentText(item.name)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setPriority(if (settings.notifySound) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_LOW)
+                .setSilent(!settings.notifySound)
+                .setContentIntent(PendingIntent.getActivity(this, item.id.hashCode(), intent, flags()))
+                .build()
+            runCatching {
+                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                manager.notify(item.id.hashCode(), notification)
+            }
+        }
+    }
+
     private fun update(notification: Notification) {
         runCatching {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.notify(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         }
     }
 
@@ -129,6 +174,9 @@ class DownloadService : Service() {
             builder.addAction(0, label, command(action, first.id))
             builder.addAction(0, "Cancel", command(ACTION_CANCEL, first.id))
         }
+        if (running.size > 1) {
+            builder.addAction(0, "Pause all", command(ACTION_PAUSE_ALL, ""))
+        }
 
         return builder.build()
     }
@@ -144,33 +192,48 @@ class DownloadService : Service() {
         return PendingIntent.getService(this, action.hashCode() + id.hashCode(), intent, flags())
     }
 
-    private fun flags(): Int =
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    private fun flags(): Int = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-    private fun createChannel() {
+    private fun createChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = getString(R.string.channel_desc)
-            setShowBadge(false)
-            enableLights(false)
-            enableVibration(false)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.channel_name),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = getString(R.string.channel_desc)
+                    setShowBadge(false)
+                    enableLights(false)
+                    enableVibration(false)
+                }
+            )
         }
-        manager.createNotificationChannel(channel)
+        if (manager.getNotificationChannel(CHANNEL_DONE) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_DONE,
+                    getString(R.string.channel_done),
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = getString(R.string.channel_done_desc)
+                    setShowBadge(true)
+                }
+            )
+        }
     }
 
     companion object {
         private const val CHANNEL_ID = "pdm.downloads"
+        private const val CHANNEL_DONE = "pdm.completed"
         private const val NOTIFICATION_ID = 0x9042
         private const val EXTRA_ID = "id"
         private const val ACTION_PAUSE = "com.picxy.pdm.PAUSE"
         private const val ACTION_RESUME = "com.picxy.pdm.RESUME"
         private const val ACTION_CANCEL = "com.picxy.pdm.CANCEL"
+        private const val ACTION_PAUSE_ALL = "com.picxy.pdm.PAUSE_ALL"
 
         /** Ask the service to (re)evaluate its state. Safe to call often. */
         fun nudge(context: Context) {

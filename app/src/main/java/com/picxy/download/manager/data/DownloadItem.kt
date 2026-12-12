@@ -36,7 +36,10 @@ data class DownloadItem(
     val savedUri: String? = null,
     val resumable: Boolean = false,
     val etag: String? = null,
-    val connections: Int = 0
+    val connections: Int = 0,
+    val retries: Int = 0,
+    val checksum: String? = null,
+    val finishedAt: Long = 0L
 ) {
     val progress: Float
         get() = if (total > 0L) (done.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
@@ -65,6 +68,9 @@ data class DownloadItem(
         put("resumable", resumable)
         put("etag", etag ?: JSONObject.NULL)
         put("connections", connections)
+        put("retries", retries)
+        put("checksum", checksum ?: JSONObject.NULL)
+        put("finishedAt", finishedAt)
     }
 
     companion object {
@@ -88,7 +94,10 @@ data class DownloadItem(
                 savedUri = str("savedUri"),
                 resumable = o.optBoolean("resumable", false),
                 etag = str("etag"),
-                connections = o.optInt("connections", 0)
+                connections = o.optInt("connections", 0),
+                retries = o.optInt("retries", 0),
+                checksum = str("checksum"),
+                finishedAt = o.optLong("finishedAt", 0L)
             )
         }
     }

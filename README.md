@@ -6,14 +6,14 @@
 
 <p align="center">
   <b>A fast, native, monochrome download manager for Android.</b><br/>
-  Up to 16 parallel connections · byte-exact resume · no ads · no trackers
+  Up to 16 parallel connections · byte-exact resume · queue, retries and rules · no ads · no trackers
 </p>
 
 <p align="center">
   <a href="https://github.com/fusagein/PDM/releases/latest"><img src="https://img.shields.io/github/v/release/fusagein/PDM?style=flat-square&color=white&label=download" alt="Latest release" /></a>
+  <a href="https://github.com/fusagein/PDM/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/fusagein/PDM/build.yml?style=flat-square&color=black&label=tests" alt="Tests" /></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-black?style=flat-square" alt="Android 7.0+" />
   <img src="https://img.shields.io/badge/Kotlin-1.9-black?style=flat-square" alt="Kotlin" />
-  <img src="https://img.shields.io/badge/Compose-Material%203-black?style=flat-square" alt="Compose" />
   <img src="https://img.shields.io/github/license/fusagein/PDM?style=flat-square&color=black" alt="License" />
 </p>
 
@@ -23,48 +23,69 @@
 
 Grab the latest APK from the [**Releases page**](https://github.com/fusagein/PDM/releases/latest).
 
-> Android will warn you about installing an app from an unknown source — that is expected for
-> sideloaded builds. The source of every release is this repository, and the APK is built by
-> GitHub Actions from a tagged commit.
+> Android will warn about installing from an unknown source — expected for sideloaded builds.
+> Every release is built by GitHub Actions from a tagged commit, and the APK is signed with the
+> project's release key so updates install straight over the previous version.
 
 ## Why another download manager?
 
-Because browsers still drop connections on big files and the average download manager is
-cluttered with ads. PDM does one thing: it takes a URL, splits the file into byte ranges,
-downloads every range over its own connection, and writes progress to disk so nothing is lost
-when you pause, lose signal, or the process is killed.
+Browsers still drop connections on big files, and most download managers pay for themselves with
+ads. PDM does one thing well: it takes a URL, splits the file into byte ranges, downloads every
+range over its own connection, and keeps progress on disk so nothing is lost when you pause, lose
+signal, or the process is killed.
 
 ## Features
 
 **Engine**
 
-- **16 parallel connections per file** — ranges are negotiated through `Range` headers and
-  written into independent part files.
-- **True resume** — pause for a day, reboot, come back: each part file knows exactly how many
-  bytes it already holds, and the next request starts from that offset.
-- **Automatic retries** with backoff per connection, `ETag` / size validation to detect a
-  changed file, and a global bandwidth cap.
-- **Foreground service** with a live notification: progress, speed, pause, resume, cancel —
-  it keeps running with the screen off.
-- **MediaStore output** — finished files land in `Downloads/PDM`, visible to every file manager.
+- **16 parallel connections per file** — ranges negotiated with `Range` headers, each written to
+  its own part file.
+- **True resume** — pause for a day, reboot, come back: every part file knows the exact byte it
+  reached and the next request starts there.
+- **Download queue** — cap how many files run at once (1/2/3/5); the rest wait in line.
+- **Automatic retries** — 0/1/2/5 attempts with backoff, plus resume when the network returns.
+- **Wi-Fi only mode** — enforced with `NetworkCapabilities`; a connectivity callback restarts the
+  queue the moment Wi-Fi is back.
+- **Bandwidth cap** — a global token bucket, per connection, set in MB/s.
+- **User agent control** — browser, desktop browser or app, for hosts that block clients.
+- **SHA-256 checksums** — computed while the parts are assembled, shown per download.
+- **MediaStore output** — finished files land in `Downloads/PDM`, visible to any file manager.
 
 **Interface**
 
 - Pure black canvas, white ink, hairline structure — a deliberately monochrome design system.
-- **Inter** across the whole app, with a tight, typographic hierarchy.
-- Spring-based motion: press scaling, animated progress with a travelling sheen, a throughput
-  sparkline in the header, and placement animation for the list.
-- **Tabler Icons** (outline set) converted to Compose `ImageVector`s — one consistent stroke
-  family, no icon dependency.
-- Instant link capture: share a URL to PDM from any browser, or tap a direct download link.
+- **Inter** everywhere, with a tight typographic hierarchy.
+- Spring motion: press scaling, animated progress with a travelling sheen, a throughput sparkline,
+  placement animation in the list.
+- **Tabler Icons** (outline set) converted to Compose `ImageVector`s — 28 glyphs, one stroke family.
+- Home: search, sort (newest/oldest/name/size), live queue hint, clipboard suggestion, batch add.
+- Detail sheet per download: source, size, connections, speed, retries, timings, URL with copy,
+  checksum and state-aware actions.
+- Foreground service with progress, speed, pause, resume, cancel — and a separate finish
+  notification with optional sound.
+- Seven-section settings screen with storage stats and diagnostics.
 
-## Screens
+**Reliability**
 
-| Active | Completed | New download |
-|---|---|---|
-| progress, speed, ETA, connections | size, location, open / share | paste, filename preview, threads |
+- Crash reporter: uncaught exceptions are stored in `filesDir/crash/` and shown on next launch
+  with Copy/Share, so a "keeps stopping" report is actually debuggable.
+- Release builds are **not** minified, so the shipped APK runs exactly the code the tests cover.
 
-The whole UI is a single Compose surface — no fragments, no XML layouts.
+## Testing
+
+```bash
+./gradlew testDebugUnitTest      # 7 tests, JVM only - no emulator needed
+```
+
+| Test | What it proves |
+|---|---|
+| `EngineTest.downloads_segmented_file_and_publishes_it` | a real 3 MB file is downloaded from a real HTTP server (MockWebServer) through parallel byte-range requests, assembled, checksum-matched and published |
+| `EngineTest.rejects_invalid_urls` | bad input never creates a task |
+| `LaunchTest` | `MainActivity` composes and renders the home screen under Robolectric |
+| `UiFlowTest` (×3) | empty state, add sheet, settings screen and search all open |
+| `IconsTest` | all 28 Tabler icons parse into `ImageVector`s |
+
+CI runs the same suite on every push and again before a release is published.
 
 ## Build it yourself
 
@@ -74,25 +95,23 @@ Requirements: JDK 17 and the Android SDK (platform 34, build-tools 34.0.0).
 git clone https://github.com/fusagein/PDM.git
 cd PDM
 ./gradlew :app:assembleDebug      # app/build/outputs/apk/debug/
-./gradlew :app:assembleRelease    # minified + resource-shrunk
+./gradlew :app:assembleRelease
 ```
 
-CI builds every push to `main` and attaches the debug APK as an artifact; pushing a `v*` tag
-builds and publishes a signed release.
-
 **Signing.** Set `PDM_KEYSTORE_PATH`, `PDM_KEYSTORE_PASSWORD`, `PDM_KEY_ALIAS` and
-`PDM_KEY_PASSWORD` to sign with your own key. Without them the release is signed with the debug
-key, which is fine for sideloading but not for the Play Store.
+`PDM_KEY_PASSWORD` to sign with your own key. Without them the release is signed with the debug key,
+which is fine for sideloading but not for the Play Store.
 
 ## Architecture
 
 ```
 app/src/main/java/com/picxy/download/manager/
+├── crash/         CrashHandler — last uncaught exception, on disk and in the UI
 ├── data/          DownloadItem · DownloadStore (JSON registry + part files) · SettingsStore
-├── engine/        DownloadEngine (ranges, retries, throttle) · DownloadService · FileSaver
-├── ui/            theme/ · PdmIcons (Tabler) · Components · DownloadCard · sheets
+├── engine/        DownloadEngine (queue, ranges, retries, throttle) · DownloadService · FileSaver
+├── ui/            theme/ · PdmIcons (Tabler) · Components · DownloadCard · detail/add sheets
 ├── util/          Fmt (bytes, speed, ETA) · UrlKit (names, mime, Content-Disposition)
-├── MainActivity   link/`ACTION_SEND` intake
+├── MainActivity   link/`ACTION_SEND` intake, crash gate
 └── PdmApp         manual DI: store, settings, engine
 ```
 
@@ -108,6 +127,7 @@ next to it, which is what makes resume exact.
 | UI | Jetpack Compose (BOM 2024.06), Material 3 |
 | Networking | OkHttp 4.12 + Kotlin coroutines |
 | Storage | `filesDir/pdm` for parts, MediaStore `Downloads/PDM` for output |
+| Tests | JUnit4, Robolectric, Compose UI test, MockWebServer |
 | Min / target | API 24 / API 34 |
 
 ## Credits

@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -45,22 +48,26 @@ import com.picxy.download.manager.ui.theme.Inter
 import com.picxy.download.manager.ui.theme.Pdm
 import com.picxy.download.manager.util.UrlKit
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+private val LINK_REGEX = Regex("https?://[^\\s\"'<>]+")
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddDownloadSheet(
     initialUrl: String,
     defaultConnections: Int,
     onDismiss: () -> Unit,
-    onStart: (String, Int) -> Unit
+    onStart: (List<String>, Int) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
-    var url by remember { mutableStateOf(initialUrl) }
+    var text by remember { mutableStateOf(initialUrl) }
     var connections by remember { mutableIntStateOf(defaultConnections.coerceIn(1, 16)) }
 
-    val trimmed = url.trim()
-    val valid = trimmed.length > 5 && (trimmed.startsWith("http://") || trimmed.startsWith("https://"))
-    val detected = if (valid) UrlKit.guessName(trimmed) else ""
+    val links = remember(text) {
+        LINK_REGEX.findAll(text).map { it.value }.distinct().toList()
+    }
+    val valid = links.isNotEmpty()
+    val detected = links.firstOrNull()?.let { UrlKit.guessName(it) }.orEmpty()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -81,19 +88,16 @@ fun AddDownloadSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "New download",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Pdm.Text
-                    )
+                    Text("New download", style = MaterialTheme.typography.headlineSmall, color = Pdm.Text)
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "Direct link, file or media",
+                        "One link per line — paste as many as you want",
                         style = MaterialTheme.typography.bodySmall,
                         color = Pdm.Faint
                     )
@@ -117,16 +121,18 @@ fun AddDownloadSheet(
                     )
                     .padding(horizontal = 14.dp, vertical = 13.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row {
                     Icon(
                         imageVector = PdmIcons.Link,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(16.dp),
                         tint = if (valid) Pdm.Text else Pdm.Faint
                     )
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)) {
-                        if (url.isEmpty()) {
+                        if (text.isEmpty()) {
                             Text(
                                 text = "https://example.com/file.zip",
                                 style = MaterialTheme.typography.bodyLarge.copy(
@@ -139,8 +145,8 @@ fun AddDownloadSheet(
                             )
                         }
                         BasicTextField(
-                            value = url,
-                            onValueChange = { url = it },
+                            value = text,
+                            onValueChange = { text = it },
                             textStyle = TextStyle(
                                 fontFamily = Inter,
                                 fontWeight = FontWeight.Normal,
@@ -154,7 +160,7 @@ fun AddDownloadSheet(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 20.dp)
+                                .heightIn(min = 44.dp, max = 132.dp)
                         )
                     }
                 }
@@ -164,24 +170,21 @@ fun AddDownloadSheet(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = detected.ifBlank { "Paste a link to continue" },
+                    text = when {
+                        links.isEmpty() -> "Paste a link to continue"
+                        links.size == 1 -> detected
+                        else -> "${links.size} links detected"
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (detected.isNotBlank()) Pdm.Muted else Pdm.Faint,
+                    color = if (valid) Pdm.Muted else Pdm.Faint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                ChoiceChip(
-                    label = "Paste",
-                    selected = false,
-                    onClick = {
-                        clipboard.getText()?.text?.let { text ->
-                            val match = Regex("https?://\\S+").find(text)
-                            url = match?.value ?: text.trim()
-                        }
-                    }
-                )
+                ChoiceChip(label = "Paste", selected = false, onClick = {
+                    clipboard.getText()?.text?.let { text = it }
+                })
             }
 
             Spacer(Modifier.height(22.dp))
@@ -215,7 +218,7 @@ fun AddDownloadSheet(
                         color = if (valid) Pdm.White else Pdm.Elevated,
                         shape = RoundedCornerShape(16.dp)
                     )
-                    .clickable(enabled = valid) { onStart(trimmed, connections) },
+                    .clickable(enabled = valid) { onStart(links, connections) },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -227,7 +230,7 @@ fun AddDownloadSheet(
                 )
                 Spacer(Modifier.width(9.dp))
                 Text(
-                    text = "Start download",
+                    text = if (links.size > 1) "Download ${links.size} files" else "Start download",
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
                     color = if (valid) Pdm.OnWhite else Pdm.Faint
                 )

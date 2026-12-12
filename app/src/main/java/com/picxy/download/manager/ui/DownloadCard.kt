@@ -82,6 +82,7 @@ fun DownloadCard(
     onDelete: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
+    onDetails: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -113,10 +114,9 @@ fun DownloadCard(
             )
             .clickable(
                 interactionSource = interaction,
-                indication = null
-            ) {
-                if (item.status == DStatus.COMPLETED) onOpen()
-            }
+                indication = null,
+                onClick = onDetails
+            )
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

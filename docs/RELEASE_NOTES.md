@@ -1,34 +1,50 @@
-# PDM 1.0.0 — first public build
+# PDM 1.1.0
 
-A native, monochrome download manager for Android. Fast, quiet, no ads, no trackers.
+Stability release plus the parts that turn PDM into a real download manager: a queue,
+network rules, retries, a library you can search, per-download details and a crash reporter.
 
-### Highlights
+### Fixed
 
-- **Up to 16 parallel connections** — files are split into byte ranges and pulled simultaneously.
-- **Real pause and resume** — progress is written to per-connection part files, so a paused or killed download continues from the exact byte.
-- **Live foreground service** — keeps working with the screen off, with progress, pause, resume and cancel from the notification shade.
-- **Instant link capture** — share a link to PDM from any browser, or tap a download link and pick PDM.
-- **Monochrome UI** — pure black canvas, white ink, Inter typography, spring-based motion.
-- **Built-in bandwidth cap** and a configurable per-download connection count.
-- **Saves to `Downloads/PDM`** through MediaStore, so files survive uninstalls.
+- **"PDM keeps stopping" fixed.** The 1.0.0 release shipped through R8 shrinking, which is the
+  one code path that unit tests cannot exercise. Release builds are now **not** minified, so the
+  published APK is byte-for-byte the same code the test suite runs against.
+- **Crash reporter.** Any uncaught exception is written to `filesDir/crash/last_crash.txt` and
+  shown on the next launch with a Copy/Share button — no more guessing without a log.
+- The foreground service now always calls `startForeground()` with the `dataSync` type, so it can
+  never be killed by the "service did not call startForeground" rule.
+- Removed the locale resource filter and the `collectAsStateWithLifecycle` dependency on
+  lifecycle 2.8, both of which can break on specific device configurations.
 
-### Technical
+### Added
 
-| | |
+- **Download queue** — up to N files at once (1/2/3/5), the rest wait with a "queue is waiting" hint.
+- **Automatic retries** — 0/1/2/5 attempts with backoff, plus resume-when-network-returns.
+- **Wi-Fi only** — enforced by the engine through `NetworkCapabilities`, with a live network
+  callback that resumes the queue when Wi-Fi is back.
+- **User agent choice** — browser, desktop browser or plain app, for hosts that block clients.
+- **Batch downloads** — paste a whole list of links, each one becomes a queued download.
+- **Search and sort** — instant filter over name/URL, plus newest/oldest/name/size ordering.
+- **Detail sheet** — source, size, connections, speed, retries, timings, full URL with copy,
+  saved folder and the SHA-256 fingerprint, with per-state actions.
+- **SHA-256 checksums**, computed while the parts are assembled (toggleable).
+- **Finish notifications** — a separate notification per completed file, with optional sound.
+- **Clipboard suggestions** — a copied link is offered as a one-tap download.
+- **Overwrite or numbered copies** when a file name already exists.
+- **Settings** rebuilt around seven sections, including storage stats and diagnostics.
+
+### Verified
+
+`./gradlew testDebugUnitTest` — 7 tests, all green:
+
+| Test | What it proves |
 |---|---|
-| Package | `com.picxy.download.manager` |
-| Version | 1.0.0 (code 1) |
-| Minimum Android | 7.0 (API 24) |
-| Target Android | 14 (API 34) |
-| Engine | OkHttp 4 + Kotlin coroutines |
-| UI | Jetpack Compose, Material 3, custom design system |
-| Size | ~3 MB |
+| `EngineTest.downloads_segmented_file_and_publishes_it` | a real 3 MB file is downloaded from a real HTTP server with parallel byte-range requests, assembled and checksum-matched |
+| `EngineTest.rejects_invalid_urls` | bad input never creates a task |
+| `LaunchTest` | the activity composes and renders the home screen |
+| `UiFlowTest` (×3) | empty state, add sheet, settings screen and search all open |
+| `IconsTest` | all 28 Tabler icons parse into `ImageVector`s |
 
 ### Install
 
-1. Download `PDM-1.0.0.apk` below.
-2. Allow installation from this source when Android asks.
-3. Open PDM, paste a link, done.
-
-> The APK is signed with a debug key. If you build from source yourself, uninstall the
-> released APK first — Android refuses updates signed with a different key.
+Download `PDM-1.1.0.apk`, allow install from this source, open PDM, paste a link.
+Signed with the same release key as 1.0.0, so it installs straight over it.

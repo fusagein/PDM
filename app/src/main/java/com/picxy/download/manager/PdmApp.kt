@@ -1,6 +1,7 @@
 package com.picxy.download.manager
 
 import android.app.Application
+import com.picxy.download.manager.crash.CrashHandler
 import com.picxy.download.manager.data.DownloadStore
 import com.picxy.download.manager.data.SettingsStore
 import com.picxy.download.manager.engine.DownloadEngine
@@ -19,6 +20,7 @@ class PdmApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        CrashHandler.install(this)
         store = DownloadStore(this)
         settings = SettingsStore(this)
         engine = DownloadEngine(this, store, settings)

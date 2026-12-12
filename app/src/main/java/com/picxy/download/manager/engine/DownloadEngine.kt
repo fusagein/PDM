@@ -1,6 +1,11 @@
 package com.picxy.download.manager.engine
 
 import android.content.Context
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Build
 import com.picxy.download.manager.data.DStatus
 import com.picxy.download.manager.data.DownloadItem
 import com.picxy.download.manager.data.DownloadStore
@@ -22,7 +27,6 @@ import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -34,11 +38,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Multi-threaded, resumable HTTP(S) download engine.
+ * Multi-threaded, resumable HTTP(S) download engine with a concurrency queue.
  *
- * Every download is split into N byte ranges when the server supports it. Each range
- * is written to its own part file, so progress survives process death and pause/resume
- * costs nothing.
+ * Every download is split into N byte ranges when the server supports it. Each range is
+ * written to its own part file, so progress survives process death and pause/resume costs
+ * nothing. [pump] keeps at most `maxConcurrent` jobs alive at any moment.
  */
 class DownloadEngine(
     private val context: Context,
@@ -60,10 +64,19 @@ class DownloadEngine(
             .build()
     }
 
+    init {
+        watchNetwork()
+    }
+
     // ---------------------------------------------------------------- public API
 
-    fun enqueue(rawUrl: String, name: String? = null, connections: Int? = null): String {
-        val url = if (rawUrl.startsWith("http", true)) rawUrl.trim() else "https://" + rawUrl.trim()
+    fun enqueue(rawUrl: String, name: String? = null, connections: Int? = null): String? {
+        val url = normalise(rawUrl) ?: return null
+        val duplicate = store.items.value.firstOrNull { it.url == url && it.status != DStatus.FAILED }
+        if (duplicate != null && duplicate.status != DStatus.COMPLETED) {
+            pump()
+            return duplicate.id
+        }
         val id = UUID.randomUUID().toString().replace("-", "").take(12)
         val fileName = UrlKit.sanitize(name ?: UrlKit.guessName(url))
         val item = DownloadItem(
@@ -74,34 +87,25 @@ class DownloadEngine(
             segments = (connections ?: settings.value.connections).coerceIn(1, 16)
         )
         store.upsert(item)
-        start(id)
+        pump()
         return id
     }
 
     fun start(id: String) {
         val item = store.get(id) ?: return
         if (item.status == DStatus.COMPLETED) return
-        if (jobs[id]?.isActive == true) return
-        jobs[id] = scope.launch {
-            try {
-                run(id)
-            } catch (c: CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                store.mutateAndPersist(id) {
-                    it.copy(status = DStatus.FAILED, speed = 0L, error = friendly(t))
-                }
-            } finally {
-                jobs.remove(id)
-                DownloadService.nudge(context)
-            }
+        if (item.status == DStatus.FAILED) {
+            retry(id)
+            return
         }
-        DownloadService.nudge(context)
+        store.mutateAndPersist(id) { it.copy(status = DStatus.QUEUED, error = null, retries = 0) }
+        pump()
     }
 
     fun pause(id: String) {
         kill(id)
         store.mutateAndPersist(id) { it.copy(status = DStatus.PAUSED, speed = 0L) }
+        pump()
         DownloadService.nudge(context)
     }
 
@@ -109,14 +113,23 @@ class DownloadEngine(
         kill(id)
         store.clearParts(id)
         store.mutateAndPersist(id) {
-            it.copy(status = DStatus.QUEUED, error = null, done = 0L, speed = 0L, total = -1L)
+            it.copy(
+                status = DStatus.QUEUED,
+                error = null,
+                done = 0L,
+                total = -1L,
+                speed = 0L,
+                retries = 0,
+                checksum = null
+            )
         }
-        start(id)
+        pump()
     }
 
     fun remove(id: String) {
         kill(id)
         store.delete(id)
+        pump()
         DownloadService.nudge(context)
     }
 
@@ -124,12 +137,91 @@ class DownloadEngine(
         store.items.value.filter { it.status.isRunning }.forEach { pause(it.id) }
     }
 
+    fun resumeAll() {
+        store.items.value.filter { it.status == DStatus.PAUSED }.forEach { start(it.id) }
+    }
+
     fun isRunning(id: String): Boolean = jobs[id]?.isActive == true
+
+    fun activeCount(): Int = jobs.values.count { it.isActive }
+
+    /**
+     * Starts queued downloads until [AppSettings.maxConcurrent] is reached.
+     * Safe to call from anywhere, as often as needed.
+     */
+    @Synchronized
+    fun pump() {
+        val config = settings.value
+        var active = jobs.values.count { it.isActive }
+        if (active >= config.maxConcurrent) return
+
+        if (!networkAllows()) {
+            store.items.value.filter { it.status == DStatus.QUEUED }.forEach { item ->
+                if (item.error != WAITING_FOR_WIFI) {
+                    store.mutate(item.id) { it.copy(error = WAITING_FOR_WIFI) }
+                }
+            }
+            return
+        }
+
+        val queue = store.items.value
+            .filter { it.status == DStatus.QUEUED && jobs[it.id]?.isActive != true }
+            .sortedBy { it.created }
+
+        for (item in queue) {
+            if (active >= config.maxConcurrent) break
+            store.mutate(item.id) { it.copy(error = null) }
+            launchJob(item.id)
+            active++
+        }
+    }
+
+    // ---------------------------------------------------------------- job control
+
+    private fun launchJob(id: String) {
+        if (jobs[id]?.isActive == true) return
+        jobs[id] = scope.launch {
+            try {
+                run(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                handleFailure(id, failure)
+            } finally {
+                jobs.remove(id)
+                pump()
+                DownloadService.nudge(context)
+            }
+        }
+        DownloadService.nudge(context)
+    }
+
+    private suspend fun handleFailure(id: String, failure: Throwable) {
+        val item = store.get(id) ?: return
+        if (item.status == DStatus.PAUSED) return
+        val message = friendly(failure)
+        val config = settings.value
+        if (config.autoRetry && item.retries < config.retries) {
+            store.mutateAndPersist(id) {
+                it.copy(status = DStatus.QUEUED, retries = it.retries + 1, error = message, speed = 0L)
+            }
+            delay(1200L * (item.retries + 1))
+        } else {
+            store.mutateAndPersist(id) {
+                it.copy(status = DStatus.FAILED, speed = 0L, error = message)
+            }
+        }
+    }
 
     // ---------------------------------------------------------------- job body
 
     private suspend fun run(id: String) = withContext(Dispatchers.IO) {
         val snapshot = store.get(id) ?: return@withContext
+        if (!networkAllows()) {
+            store.mutateAndPersist(id) { it.copy(status = DStatus.QUEUED, error = WAITING_FOR_WIFI) }
+            return@withContext
+        }
+
         store.mutateAndPersist(id) { it.copy(status = DStatus.CONNECTING, speed = 0L, error = null) }
         DownloadService.nudge(context)
 
@@ -137,8 +229,7 @@ class DownloadEngine(
             probe(snapshot.url)
         } catch (t: Throwable) {
             currentCoroutineContext().ensureActive()
-            store.mutateAndPersist(id) { it.copy(status = DStatus.FAILED, speed = 0L, error = friendly(t)) }
-            return@withContext
+            throw t
         }
 
         val total = meta.length
@@ -148,7 +239,6 @@ class DownloadEngine(
             minOf(snapshot.segments, bySize, MAX_CONNECTIONS)
         } else 1
 
-        // A changed file invalidates every part file.
         if (snapshot.total > 0L && total > 0L && snapshot.total != total) store.clearParts(id)
         if (snapshot.etag != null && meta.etag != null && snapshot.etag != meta.etag) store.clearParts(id)
         if (!ranged) store.clearParts(id)
@@ -174,11 +264,11 @@ class DownloadEngine(
         }
 
         coroutineScope {
-            val ticker = launch { tickerLoop(id, done, ranged) }
+            val ticker = launch { tickerLoop(id, done) }
             try {
                 coroutineScope {
-                    segments.forEach { seg ->
-                        launch { transfer(id, snapshot.url, seg, ranged, segments.size, done) }
+                    segments.forEach { segment ->
+                        launch { transfer(id, snapshot.url, segment, ranged, segments.size, done) }
                     }
                 }
             } finally {
@@ -186,29 +276,28 @@ class DownloadEngine(
             }
         }
 
-        // Every byte is on disk in the part files: assemble and publish.
+        // Every byte is on disk: assemble, checksum and publish.
         val parts = segments.indices.map { store.partFile(id, it) }
-        try {
-            val uri = FileSaver.saveParts(context, parts, name, mime)
-            parts.forEach { runCatching { it.delete() } }
-            store.mutateAndPersist(id) {
-                it.copy(
-                    status = DStatus.COMPLETED,
-                    done = if (total > 0L) total else done.get(),
-                    speed = 0L,
-                    savedUri = uri,
-                    error = null
-                )
-            }
-        } catch (t: Throwable) {
-            currentCoroutineContext().ensureActive()
-            store.mutateAndPersist(id) {
-                it.copy(status = DStatus.FAILED, speed = 0L, error = "Could not save file")
-            }
+        val config = settings.value
+        val saved = FileSaver.saveParts(context, parts, name, mime, config.overwrite, config.checksums)
+        parts.forEach { runCatching { it.delete() } }
+
+        store.mutateAndPersist(id) {
+            it.copy(
+                status = DStatus.COMPLETED,
+                done = if (total > 0L) total else done.get(),
+                total = if (total > 0L) total else saved.size,
+                speed = 0L,
+                savedUri = saved.uri,
+                checksum = saved.sha256,
+                error = null,
+                retries = 0,
+                finishedAt = System.currentTimeMillis()
+            )
         }
     }
 
-    private suspend fun tickerLoop(id: String, done: AtomicLong, ranged: Boolean) {
+    private suspend fun tickerLoop(id: String, done: AtomicLong) {
         var lastBytes = done.get()
         var lastTime = System.currentTimeMillis()
         var ticks = 0
@@ -247,7 +336,7 @@ class DownloadEngine(
             try {
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", UA)
+                    .header("User-Agent", settings.value.userAgent)
                     .header("Accept-Encoding", "identity")
                     .apply { if (ranged) header("Range", "bytes=${seg.start + offset}-${seg.end}") }
                     .build()
@@ -258,8 +347,7 @@ class DownloadEngine(
                     call.execute().use { response ->
                         if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                         if (ranged && response.code == 200) throw IOException("Server ignored range request")
-                        val limited = perConnectionLimit(workerCount)
-                        val throttle = Throttle(limited)
+                        val throttle = Throttle(perConnectionLimit(workerCount))
                         val body = response.body ?: throw IOException("Empty response body")
                         val input = body.byteStream()
                         FileOutputStream(part, offset > 0).use { out ->
@@ -310,7 +398,7 @@ class DownloadEngine(
         val head = Request.Builder()
             .url(url)
             .head()
-            .header("User-Agent", UA)
+            .header("User-Agent", settings.value.userAgent)
             .header("Accept-Encoding", "identity")
             .build()
 
@@ -319,14 +407,15 @@ class DownloadEngine(
             response?.close()
             val get = Request.Builder()
                 .url(url)
-                .header("User-Agent", UA)
+                .header("User-Agent", settings.value.userAgent)
                 .header("Accept-Encoding", "identity")
                 .header("Range", "bytes=0-0")
                 .build()
             response = client.newCall(get).execute()
         }
 
-        val r = response ?: throw IOException("No response from server")
+        val r = response
+        if (r == null) throw IOException("No response from server")
         try {
             if (!r.isSuccessful && r.code != 206) throw IOException("HTTP ${r.code}")
             var length = r.header("Content-Length")?.toLongOrNull() ?: -1L
@@ -360,6 +449,37 @@ class DownloadEngine(
         }
     }
 
+    private fun normalise(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val withScheme = if (trimmed.startsWith("http", true)) trimmed else "https://$trimmed"
+        return runCatching {
+            val uri = java.net.URI(withScheme)
+            if (uri.host.isNullOrBlank()) null else withScheme
+        }.getOrNull()
+    }
+
+    private fun networkAllows(): Boolean {
+        if (!settings.value.wifiOnly) return true
+        return runCatching {
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }.getOrDefault(true)
+    }
+
+    private fun watchNetwork() {
+        runCatching {
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    scope.launch { pump() }
+                }
+            })
+        }
+    }
+
     private fun register(id: String, call: Call) {
         live.getOrPut(id) { CopyOnWriteArrayList() }.add(call)
     }
@@ -376,7 +496,7 @@ class DownloadEngine(
     private fun friendly(t: Throwable): String = when (t) {
         is UnknownHostException -> "No internet connection"
         is SocketTimeoutException -> "Server timed out"
-        else -> t.message?.take(120) ?: "Download failed"
+        else -> t.message?.take(140) ?: "Download failed"
     }
 
     /** Token bucket that paces a single connection to the requested speed. */
@@ -401,12 +521,11 @@ class DownloadEngine(
     }
 
     companion object {
+        const val WAITING_FOR_WIFI = "Waiting for Wi-Fi"
         private const val MIN_SEGMENT = 1024L * 1024L
         private const val MAX_CONNECTIONS = 16
         private const val MAX_RETRIES = 3
         private const val BUFFER = 64 * 1024
         private const val TICK_MS = 400L
-        const val UA =
-            "Mozilla/5.0 (Linux; Android 14; PDM) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0 Mobile Safari/537.36"
     }
 }

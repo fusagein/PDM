@@ -43,6 +43,9 @@ jobs:
             echo "No signing secrets found - the APK will be signed with the debug key."
           fi
 
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
       - name: Build release APK
         env:
           PDM_KEYSTORE_PATH: ${{ secrets.KEYSTORE_BASE64 != '' && format('{0}/pdm-release.jks', runner.temp) || '' }}
