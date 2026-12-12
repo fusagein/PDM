@@ -58,23 +58,33 @@ signal, or the process is killed.
 - Spring motion: press scaling, animated progress with a travelling sheen, a throughput sparkline,
   placement animation in the list.
 - **Tabler Icons** (outline set) converted to Compose `ImageVector`s — 28 glyphs, one stroke family.
-- Home: search, sort (newest/oldest/name/size), live queue hint, clipboard suggestion, batch add.
+- ADM-style navigation: bottom bar with pause/resume all, settings, a big add button and
+  **Queue** / **Finished** tabs with live counts.
+- Home: search, sort (newest/oldest/name/size), live queue hint, clipboard banner, batch add.
 - Detail sheet per download: source, size, connections, speed, retries, timings, URL with copy,
   checksum and state-aware actions.
 - Foreground service with progress, speed, pause, resume, cancel — and a separate finish
   notification with optional sound.
-- Seven-section settings screen with storage stats and diagnostics.
+- Settings with ten sections: downloading (folder picker, concurrency, threads, cataloguing),
+  notifications (card, sound, vibration), automation (auto-start, auto-stop, retries), scheduler
+  (run window), network and bandwidth, interface, storage, data export, diagnostics and about.
+- **Folder for files** through the storage access framework, persisted across reboots.
+- **Catalogue into folders**: Video / Music / Images / Documents / Archives / Programs / Other.
+- **Export** the download list and the settings as JSON.
 
 **Reliability**
 
 - Crash reporter: uncaught exceptions are stored in `filesDir/crash/` and shown on next launch
   with Copy/Share, so a "keeps stopping" report is actually debuggable.
 - Release builds are **not** minified, so the shipped APK runs exactly the code the tests cover.
+- The foreground service is only promoted while an activity is visible and stops itself if the
+  promotion fails — no more `ForegroundServiceDidNotStartInTimeException` kills.
+- Settings are persisted as one JSON document, which is what makes export / import trivial.
 
 ## Testing
 
 ```bash
-./gradlew testDebugUnitTest      # 7 tests, JVM only - no emulator needed
+./gradlew testDebugUnitTest      # 11 tests, JVM only - no emulator needed
 ```
 
 | Test | What it proves |
@@ -82,7 +92,8 @@ signal, or the process is killed.
 | `EngineTest.downloads_segmented_file_and_publishes_it` | a real 3 MB file is downloaded from a real HTTP server (MockWebServer) through parallel byte-range requests, assembled, checksum-matched and published |
 | `EngineTest.rejects_invalid_urls` | bad input never creates a task |
 | `LaunchTest` | `MainActivity` composes and renders the home screen under Robolectric |
-| `UiFlowTest` (×3) | empty state, add sheet, settings screen and search all open |
+| `SettingsTest` (×2) | settings JSON round-trip and catalogue folder mapping |
+| `UiFlowTest` (×5) | empty state, add sheet, bottom-bar tabs, settings, help and search |
 | `IconsTest` | all 28 Tabler icons parse into `ImageVector`s |
 
 CI runs the same suite on every push and again before a release is published.

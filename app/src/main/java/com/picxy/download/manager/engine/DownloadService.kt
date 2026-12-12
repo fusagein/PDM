@@ -10,8 +10,12 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.picxy.download.manager.AppForeground
 import com.picxy.download.manager.MainActivity
 import com.picxy.download.manager.PdmApp
 import com.picxy.download.manager.R
@@ -28,6 +32,11 @@ import kotlinx.coroutines.launch
 
 /**
  * Keeps the process alive while downloads run and mirrors progress into the shade.
+ *
+ * Strict rule: a service started with startForegroundService() must call
+ * startForeground() within a few seconds or the process is killed with
+ * ForegroundServiceDidNotStartInTimeException. If promoting fails for any reason we
+ * stop ourselves immediately instead of leaving the system waiting.
  */
 class DownloadService : Service() {
 
@@ -41,36 +50,40 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Always (re)post the foreground notification first: Android kills the process if a
-        // service started with startForegroundService() never calls startForeground().
-        startForegroundCompat(build(emptyList()))
+        if (!startForegroundCompat(build(emptyList()))) {
+            stopSelfSafely()
+            return START_NOT_STICKY
+        }
+        running = true
 
         when (intent?.action) {
             ACTION_PAUSE -> intent.getStringExtra(EXTRA_ID)?.let { PdmApp.instance.engine.pause(it) }
             ACTION_RESUME -> intent.getStringExtra(EXTRA_ID)?.let { PdmApp.instance.engine.start(it) }
             ACTION_CANCEL -> intent.getStringExtra(EXTRA_ID)?.let { PdmApp.instance.engine.remove(it) }
             ACTION_PAUSE_ALL -> PdmApp.instance.engine.pauseAll()
+            ACTION_RESUME_ALL -> PdmApp.instance.engine.resumeAll()
         }
 
         if (observer == null) {
             observer = scope.launch {
                 PdmApp.instance.store.items.collectLatest { list ->
                     announceFinished(list)
-                    val running = list.filter { it.status.isRunning }
-                    if (running.isEmpty()) {
+                    val runningItems = list.filter { it.status.isRunning }
+                    if (runningItems.isEmpty() && PdmApp.instance.settings.value.autoStopService) {
                         stopSelfSafely()
                         return@collectLatest
                     }
-                    update(build(running))
+                    update(build(runningItems))
                 }
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        running = false
         scope.cancel()
         super.onDestroy()
     }
@@ -96,6 +109,26 @@ class DownloadService : Service() {
                 val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 manager.notify(item.id.hashCode(), notification)
             }
+            if (settings.vibrate) vibrate()
+        }
+    }
+
+    private fun vibrate() {
+        runCatching {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                    val manager = getSystemService(VibratorManager::class.java)
+                    manager?.defaultVibrator?.vibrate(
+                        VibrationEffect.createOneShot(140, VibrationEffect.DEFAULT_AMPLITUDE)
+                    )
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
+                    @Suppress("DEPRECATION")
+                    val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                    vibrator.vibrate(VibrationEffect.createOneShot(140, VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+                else -> Unit
+            }
         }
     }
 
@@ -106,46 +139,42 @@ class DownloadService : Service() {
         }
     }
 
-    private fun startForegroundCompat(notification: Notification) {
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
+    private fun startForegroundCompat(notification: Notification): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
         }
-    }
+        true
+    }.getOrDefault(false)
 
     private fun stopSelfSafely() {
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        running = false
         observer = null
         stopSelf()
     }
 
-    private fun build(running: List<DownloadItem>): Notification {
-        val done = running.sumOf { it.done }
-        val total = running.sumOf { if (it.total > 0L) it.total else 0L }
-        val speed = running.sumOf { it.speed }
-        val first = running.firstOrNull()
+    private fun build(runningItems: List<DownloadItem>): Notification {
+        val done = runningItems.sumOf { it.done }
+        val total = runningItems.sumOf { if (it.total > 0L) it.total else 0L }
+        val speed = runningItems.sumOf { it.speed }
+        val first = runningItems.firstOrNull()
 
         val title = when {
-            running.isEmpty() -> "PDM"
-            running.size == 1 -> first?.name ?: "Downloading"
-            else -> "${running.size} downloads running"
+            runningItems.isEmpty() -> "PDM"
+            runningItems.size == 1 -> first?.name ?: "Downloading"
+            else -> "${runningItems.size} downloads running"
         }
 
-        val text = if (running.size <= 1) {
-            buildString {
+        val text = when {
+            runningItems.isEmpty() -> "Idle — waiting in the background"
+            runningItems.size == 1 -> buildString {
                 append(Fmt.bytes(done))
                 if (total > 0L) append(" of ").append(Fmt.bytes(total))
                 if (speed > 0L) append("  ·  ").append(Fmt.speed(speed))
             }
-        } else {
-            "${Fmt.bytes(done)} of ${Fmt.bytes(total)}  ·  ${Fmt.speed(speed)}"
+            else -> "${Fmt.bytes(done)} of ${Fmt.bytes(total)}  ·  ${Fmt.speed(speed)}"
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -161,7 +190,7 @@ class DownloadService : Service() {
 
         if (total > 0L) {
             builder.setProgress(1000, ((done * 1000L) / total).toInt().coerceIn(0, 1000), false)
-        } else {
+        } else if (runningItems.isNotEmpty()) {
             builder.setProgress(0, 0, true)
         }
 
@@ -173,9 +202,8 @@ class DownloadService : Service() {
             }
             builder.addAction(0, label, command(action, first.id))
             builder.addAction(0, "Cancel", command(ACTION_CANCEL, first.id))
-        }
-        if (running.size > 1) {
-            builder.addAction(0, "Pause all", command(ACTION_PAUSE_ALL, ""))
+        } else {
+            builder.addAction(0, "Resume all", command(ACTION_RESUME_ALL, ""))
         }
 
         return builder.build()
@@ -234,12 +262,27 @@ class DownloadService : Service() {
         private const val ACTION_RESUME = "com.picxy.pdm.RESUME"
         private const val ACTION_CANCEL = "com.picxy.pdm.CANCEL"
         private const val ACTION_PAUSE_ALL = "com.picxy.pdm.PAUSE_ALL"
+        private const val ACTION_RESUME_ALL = "com.picxy.pdm.RESUME_ALL"
 
-        /** Ask the service to (re)evaluate its state. Safe to call often. */
+        @Volatile
+        var running: Boolean = false
+            private set
+
+        /**
+         * Asks the service to re-evaluate its state.
+         *
+         * - already running  -> plain startService (no foreground promotion involved)
+         * - app in background-> do nothing; the system would kill us for not promoting in time
+         * - app visible      -> startForegroundService, safe because we can promote immediately
+         */
         fun nudge(context: Context) {
-            runCatching {
-                ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+            val intent = Intent(context, DownloadService::class.java)
+            if (running) {
+                runCatching { context.startService(intent) }
+                return
             }
+            if (!AppForeground.visible) return
+            runCatching { ContextCompat.startForegroundService(context, intent) }
         }
     }
 }

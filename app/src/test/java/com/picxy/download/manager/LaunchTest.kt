@@ -18,6 +18,7 @@ class LaunchTest {
     @Test
     fun app_launches_without_crashing() {
         compose.onNodeWithText("PDM").assertExists()
-        compose.onNodeWithText("DOWNLOAD MANAGER").assertExists()
+        compose.onNodeWithText("QUEUE").assertExists()
+        compose.onNodeWithText("Queue is empty").assertExists()
     }
 }

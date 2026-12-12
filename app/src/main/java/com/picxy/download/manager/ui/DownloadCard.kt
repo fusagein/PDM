@@ -75,6 +75,8 @@ object FileActions {
 @Composable
 fun DownloadCard(
     item: DownloadItem,
+    compact: Boolean = false,
+    showSpeed: Boolean = true,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
@@ -117,10 +119,10 @@ fun DownloadCard(
                 indication = null,
                 onClick = onDetails
             )
-            .padding(14.dp)
+            .padding(if (compact) 11.dp else 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FileBadge(item.ext, item.status)
+            FileBadge(item.ext, item.status, compact)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -159,7 +161,7 @@ fun DownloadCard(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = describe(item),
+                text = describe(item, showSpeed),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (item.status == DStatus.FAILED) Pdm.Danger else Pdm.Muted,
                 maxLines = 1,
@@ -227,10 +229,10 @@ private fun StatusCorner(item: DownloadItem, percent: Float, running: Boolean) {
 }
 
 @Composable
-private fun FileBadge(ext: String, status: DStatus) {
+private fun FileBadge(ext: String, status: DStatus, compact: Boolean) {
     Box(
         modifier = Modifier
-            .size(46.dp)
+            .size(if (compact) 40.dp else 46.dp)
             .background(
                 color = if (status == DStatus.COMPLETED) Pdm.Elevated else Pdm.SurfaceAlt,
                 shape = RoundedCornerShape(14.dp)
@@ -250,10 +252,10 @@ private fun FileBadge(ext: String, status: DStatus) {
     }
 }
 
-private fun describe(item: DownloadItem): String = when (item.status) {
+private fun describe(item: DownloadItem, showSpeed: Boolean): String = when (item.status) {
     DStatus.DOWNLOADING -> buildString {
-        append(Fmt.speed(item.speed))
-        if (item.speed > 0L && item.remaining > 0L) {
+        if (showSpeed) append(Fmt.speed(item.speed)) else append(Fmt.bytes(item.done))
+        if (showSpeed && item.speed > 0L && item.remaining > 0L) {
             append("  ·  ")
             append(Fmt.eta(item.remaining / item.speed.coerceAtLeast(1L)))
             append(" left")

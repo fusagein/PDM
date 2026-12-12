@@ -4,35 +4,42 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 
 /**
- * Everything the user can tune. Stored in SharedPreferences and exposed as a StateFlow so
- * the UI and the engine always read the same values.
+ * Everything the user can tune. Serialised as one JSON blob so adding a field never
+ * needs a new SharedPreferences key.
  */
 data class AppSettings(
-    /** How many downloads may run at once. The rest wait in the queue. */
+    // Downloading
     val maxConcurrent: Int = 3,
-    /** Parallel connections per file. */
     val connections: Int = 8,
-    /** Global bandwidth cap in KB/s, 0 = unlimited. */
+    val saveTree: String? = null,
+    val categorize: Boolean = true,
+    // Bandwidth
     val speedLimitKb: Int = 0,
-    /** Only transfer while on Wi-Fi / Ethernet. */
+    // Network
     val wifiOnly: Boolean = false,
-    /** Automatic retries before a download is marked failed. */
     val retries: Int = 2,
-    /** Retry automatically when the connection comes back. */
     val autoRetry: Boolean = true,
-    /** 0 = browser, 1 = desktop browser, 2 = Android app. */
     val userAgentMode: Int = 0,
-    /** Show a live notification card. */
+    // Notifications
     val notifyProgress: Boolean = true,
-    /** Play a sound when a download finishes. */
     val notifySound: Boolean = false,
-    /** Suggest the clipboard link when the app comes to the foreground. */
+    val vibrate: Boolean = false,
+    // Automation
+    val autoResume: Boolean = true,
+    val autoStopService: Boolean = true,
+    // Scheduler
+    val scheduleEnabled: Boolean = false,
+    val startHour: Int = 1,
+    val stopHour: Int = 7,
+    // Interface
+    val compactRows: Boolean = false,
+    val showSpeed: Boolean = true,
+    // Behaviour
     val clipboardWatch: Boolean = true,
-    /** Replace an existing file instead of creating "name (1).ext". */
     val overwrite: Boolean = false,
-    /** Compute a SHA-256 fingerprint when a download completes. */
     val checksums: Boolean = true
 ) {
     val userAgent: String
@@ -42,12 +49,62 @@ data class AppSettings(
             else -> BROWSER_UA
         }
 
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("maxConcurrent", maxConcurrent)
+        put("connections", connections)
+        put("saveTree", saveTree ?: JSONObject.NULL)
+        put("categorize", categorize)
+        put("speedLimitKb", speedLimitKb)
+        put("wifiOnly", wifiOnly)
+        put("retries", retries)
+        put("autoRetry", autoRetry)
+        put("userAgentMode", userAgentMode)
+        put("notifyProgress", notifyProgress)
+        put("notifySound", notifySound)
+        put("vibrate", vibrate)
+        put("autoResume", autoResume)
+        put("autoStopService", autoStopService)
+        put("scheduleEnabled", scheduleEnabled)
+        put("startHour", startHour)
+        put("stopHour", stopHour)
+        put("compactRows", compactRows)
+        put("showSpeed", showSpeed)
+        put("clipboardWatch", clipboardWatch)
+        put("overwrite", overwrite)
+        put("checksums", checksums)
+    }
+
     companion object {
         const val BROWSER_UA =
             "Mozilla/5.0 (Linux; Android 14; PDM) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0 Mobile Safari/537.36"
         const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0 Safari/537.36"
-        const val ANDROID_UA = "PDM/1.1 (Android) OkHttp"
+        const val ANDROID_UA = "PDM/1.2 (Android) OkHttp"
+
+        fun fromJson(o: JSONObject, base: AppSettings = AppSettings()): AppSettings = AppSettings(
+            maxConcurrent = o.optInt("maxConcurrent", base.maxConcurrent),
+            connections = o.optInt("connections", base.connections),
+            saveTree = if (o.isNull("saveTree")) null else o.optString("saveTree").takeIf { it.isNotBlank() },
+            categorize = o.optBoolean("categorize", base.categorize),
+            speedLimitKb = o.optInt("speedLimitKb", base.speedLimitKb),
+            wifiOnly = o.optBoolean("wifiOnly", base.wifiOnly),
+            retries = o.optInt("retries", base.retries),
+            autoRetry = o.optBoolean("autoRetry", base.autoRetry),
+            userAgentMode = o.optInt("userAgentMode", base.userAgentMode),
+            notifyProgress = o.optBoolean("notifyProgress", base.notifyProgress),
+            notifySound = o.optBoolean("notifySound", base.notifySound),
+            vibrate = o.optBoolean("vibrate", base.vibrate),
+            autoResume = o.optBoolean("autoResume", base.autoResume),
+            autoStopService = o.optBoolean("autoStopService", base.autoStopService),
+            scheduleEnabled = o.optBoolean("scheduleEnabled", base.scheduleEnabled),
+            startHour = o.optInt("startHour", base.startHour),
+            stopHour = o.optInt("stopHour", base.stopHour),
+            compactRows = o.optBoolean("compactRows", base.compactRows),
+            showSpeed = o.optBoolean("showSpeed", base.showSpeed),
+            clipboardWatch = o.optBoolean("clipboardWatch", base.clipboardWatch),
+            overwrite = o.optBoolean("overwrite", base.overwrite),
+            checksums = o.optBoolean("checksums", base.checksums)
+        )
     }
 }
 
@@ -55,7 +112,7 @@ class SettingsStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("pdm.settings", Context.MODE_PRIVATE)
 
-    private val _state = MutableStateFlow(load())
+    private val _state = MutableStateFlow(read())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
     val value: AppSettings get() = _state.value
@@ -63,58 +120,28 @@ class SettingsStore(context: Context) {
     fun edit(block: (AppSettings) -> AppSettings) {
         val next = block(_state.value)
         _state.value = next
-        prefs.edit()
-            .putInt("maxConcurrent", next.maxConcurrent)
-            .putInt("connections", next.connections)
-            .putInt("speed", next.speedLimitKb)
-            .putBoolean("wifi", next.wifiOnly)
-            .putInt("retries", next.retries)
-            .putBoolean("autoRetry", next.autoRetry)
-            .putInt("ua", next.userAgentMode)
-            .putBoolean("notify", next.notifyProgress)
-            .putBoolean("sound", next.notifySound)
-            .putBoolean("clipboard", next.clipboardWatch)
-            .putBoolean("overwrite", next.overwrite)
-            .putBoolean("checksums", next.checksums)
-            .apply()
+        prefs.edit().putString(KEY, next.toJson().toString()).apply()
     }
 
-    fun maxConcurrent(v: Int) = edit { it.copy(maxConcurrent = v.coerceIn(1, 10)) }
+    fun reset() {
+        _state.value = AppSettings()
+        prefs.edit().remove(KEY).apply()
+    }
 
-    fun connections(v: Int) = edit { it.copy(connections = v.coerceIn(1, 16)) }
+    fun import(json: String): Boolean {
+        val parsed = runCatching { JSONObject(json) }.getOrNull() ?: return false
+        edit { AppSettings.fromJson(parsed, it) }
+        return true
+    }
 
-    fun speedLimit(v: Int) = edit { it.copy(speedLimitKb = v.coerceAtLeast(0)) }
+    fun exportJson(): String = _state.value.toJson().toString(2)
 
-    fun wifiOnly(v: Boolean) = edit { it.copy(wifiOnly = v) }
+    private fun read(): AppSettings {
+        val raw = prefs.getString(KEY, null) ?: return AppSettings()
+        return runCatching { AppSettings.fromJson(JSONObject(raw)) }.getOrDefault(AppSettings())
+    }
 
-    fun retries(v: Int) = edit { it.copy(retries = v.coerceIn(0, 5)) }
-
-    fun autoRetry(v: Boolean) = edit { it.copy(autoRetry = v) }
-
-    fun userAgent(mode: Int) = edit { it.copy(userAgentMode = mode.coerceIn(0, 2)) }
-
-    fun notifyProgress(v: Boolean) = edit { it.copy(notifyProgress = v) }
-
-    fun notifySound(v: Boolean) = edit { it.copy(notifySound = v) }
-
-    fun clipboardWatch(v: Boolean) = edit { it.copy(clipboardWatch = v) }
-
-    fun overwrite(v: Boolean) = edit { it.copy(overwrite = v) }
-
-    fun checksums(v: Boolean) = edit { it.copy(checksums = v) }
-
-    private fun load() = AppSettings(
-        maxConcurrent = prefs.getInt("maxConcurrent", 3),
-        connections = prefs.getInt("connections", 8),
-        speedLimitKb = prefs.getInt("speed", 0),
-        wifiOnly = prefs.getBoolean("wifi", false),
-        retries = prefs.getInt("retries", 2),
-        autoRetry = prefs.getBoolean("autoRetry", true),
-        userAgentMode = prefs.getInt("ua", 0),
-        notifyProgress = prefs.getBoolean("notify", true),
-        notifySound = prefs.getBoolean("sound", false),
-        clipboardWatch = prefs.getBoolean("clipboard", true),
-        overwrite = prefs.getBoolean("overwrite", false),
-        checksums = prefs.getBoolean("checksums", true)
-    )
+    private companion object {
+        const val KEY = "settings_json"
+    }
 }

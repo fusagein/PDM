@@ -155,11 +155,14 @@ class DownloadEngine(
         var active = jobs.values.count { it.isActive }
         if (active >= config.maxConcurrent) return
 
-        if (!networkAllows()) {
+        val blocked = when {
+            !scheduleAllows() -> WAITING_FOR_SCHEDULE
+            !networkAllows() -> WAITING_FOR_WIFI
+            else -> null
+        }
+        if (blocked != null) {
             store.items.value.filter { it.status == DStatus.QUEUED }.forEach { item ->
-                if (item.error != WAITING_FOR_WIFI) {
-                    store.mutate(item.id) { it.copy(error = WAITING_FOR_WIFI) }
-                }
+                if (item.error != blocked) store.mutate(item.id) { it.copy(error = blocked) }
             }
             return
         }
@@ -217,6 +220,10 @@ class DownloadEngine(
 
     private suspend fun run(id: String) = withContext(Dispatchers.IO) {
         val snapshot = store.get(id) ?: return@withContext
+        if (!scheduleAllows()) {
+            store.mutateAndPersist(id) { it.copy(status = DStatus.QUEUED, error = WAITING_FOR_SCHEDULE) }
+            return@withContext
+        }
         if (!networkAllows()) {
             store.mutateAndPersist(id) { it.copy(status = DStatus.QUEUED, error = WAITING_FOR_WIFI) }
             return@withContext
@@ -279,7 +286,10 @@ class DownloadEngine(
         // Every byte is on disk: assemble, checksum and publish.
         val parts = segments.indices.map { store.partFile(id, it) }
         val config = settings.value
-        val saved = FileSaver.saveParts(context, parts, name, mime, config.overwrite, config.checksums)
+        val saved = FileSaver.saveParts(
+            context, parts, name, mime,
+            config.overwrite, config.checksums, config.saveTree, config.categorize
+        )
         parts.forEach { runCatching { it.delete() } }
 
         store.mutateAndPersist(id) {
@@ -459,6 +469,16 @@ class DownloadEngine(
         }.getOrNull()
     }
 
+    /** Honours the scheduler window, including windows that cross midnight. */
+    private fun scheduleAllows(): Boolean {
+        val config = settings.value
+        if (!config.scheduleEnabled) return true
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val start = config.startHour.coerceIn(0, 23)
+        val stop = config.stopHour.coerceIn(1, 24)
+        return if (start < stop) hour in start until stop else (hour >= start || hour < stop)
+    }
+
     private fun networkAllows(): Boolean {
         if (!settings.value.wifiOnly) return true
         return runCatching {
@@ -522,6 +542,7 @@ class DownloadEngine(
 
     companion object {
         const val WAITING_FOR_WIFI = "Waiting for Wi-Fi"
+        const val WAITING_FOR_SCHEDULE = "Waiting for the scheduled window"
         private const val MIN_SEGMENT = 1024L * 1024L
         private const val MAX_CONNECTIONS = 16
         private const val MAX_RETRIES = 3

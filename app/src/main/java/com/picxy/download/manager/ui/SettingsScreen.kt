@@ -27,7 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.picxy.download.manager.BuildConfig
@@ -38,14 +40,21 @@ import com.picxy.download.manager.util.Fmt
 data class LibraryStats(
     val totalBytes: Long,
     val completed: Int,
-    val active: Int
+    val active: Int,
+    val cacheBytes: Long
 )
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     stats: LibraryStats,
+    folderLabel: String,
     onEdit: ((AppSettings) -> AppSettings) -> Unit,
+    onPickFolder: () -> Unit,
+    onExportDownloads: () -> Unit,
+    onExportSettings: () -> Unit,
+    onResetSettings: () -> Unit,
+    onClearCache: () -> Unit,
     onClearCompleted: () -> Unit,
     onShowCrash: () -> Unit,
     onBack: () -> Unit
@@ -67,7 +76,7 @@ fun SettingsScreen(
             Column {
                 Text("Settings", style = MaterialTheme.typography.headlineSmall, color = Pdm.Text)
                 Text(
-                    "Engine, network and storage",
+                    "Downloading · notifications · automation · data",
                     style = MaterialTheme.typography.bodySmall,
                     color = Pdm.Faint
                 )
@@ -80,17 +89,21 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 36.dp)
+                .padding(bottom = 40.dp)
         ) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
-            Group("Downloads") {
-                SettingHeader(
-                    PdmIcons.Download,
-                    "Simultaneous downloads",
-                    "How many files may run at the same time"
+            // ---------------------------------------------------------------- downloading
+            Group("Downloading") {
+                NavRow(
+                    icon = PdmIcons.Folder,
+                    title = "Folder for files",
+                    value = folderLabel,
+                    onClick = onPickFolder
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
+                SettingHeader(PdmIcons.Stack, "Simultaneous downloads", "Files transferred at the same time")
+                Spacer(Modifier.height(10.dp))
                 ChipRow(
                     values = listOf(1, 2, 3, 5),
                     selected = settings.maxConcurrent,
@@ -98,13 +111,9 @@ fun SettingsScreen(
                     onPick = { v -> onEdit { it.copy(maxConcurrent = v) } }
                 )
 
-                Spacer(Modifier.height(20.dp))
-                SettingHeader(
-                    PdmIcons.Bolt,
-                    "Connections per file",
-                    "Byte ranges pulled in parallel"
-                )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(18.dp))
+                SettingHeader(PdmIcons.Bolt, "Threads per download", "Parallel byte ranges inside one file")
+                Spacer(Modifier.height(10.dp))
                 ChipRow(
                     values = listOf(1, 4, 8, 16),
                     selected = settings.connections,
@@ -112,66 +121,145 @@ fun SettingsScreen(
                     onPick = { v -> onEdit { it.copy(connections = v) } }
                 )
 
-                Spacer(Modifier.height(20.dp))
-                SettingHeader(
-                    PdmIcons.Refresh,
-                    "Automatic retries",
-                    "Reconnect attempts before a download fails"
+                Spacer(Modifier.height(14.dp))
+                Hairline()
+                Spacer(Modifier.height(12.dp))
+                ToggleRow(
+                    icon = PdmIcons.Package,
+                    title = "Catalogue into folders",
+                    subtitle = "Video, Music, Images, Documents, Archives, Programs",
+                    checked = settings.categorize,
+                    onChange = { v -> onEdit { it.copy(categorize = v) } }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ---------------------------------------------------------------- notifications
+            Group("Notifications") {
+                ToggleRow(
+                    icon = PdmIcons.Bell,
+                    title = "Progress card",
+                    subtitle = "Live speed and controls in the shade",
+                    checked = settings.notifyProgress,
+                    onChange = { v -> onEdit { it.copy(notifyProgress = v) } }
+                )
+                Spacer(Modifier.height(10.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    icon = PdmIcons.Check,
+                    title = "Sound when finished",
+                    subtitle = "Play a notification sound",
+                    checked = settings.notifySound,
+                    onChange = { v -> onEdit { it.copy(notifySound = v) } }
+                )
+                Spacer(Modifier.height(10.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    icon = PdmIcons.Bolt,
+                    title = "Vibrate when finished",
+                    subtitle = "Short haptic pulse per completed file",
+                    checked = settings.vibrate,
+                    onChange = { v -> onEdit { it.copy(vibrate = v) } }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ---------------------------------------------------------------- automation
+            Group("Automation") {
+                ToggleRow(
+                    icon = PdmIcons.Play,
+                    title = "Auto-start downloads",
+                    subtitle = "Resume the queue when PDM opens",
+                    checked = settings.autoResume,
+                    onChange = { v -> onEdit { it.copy(autoResume = v) } }
+                )
+                Spacer(Modifier.height(10.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    icon = PdmIcons.Clock,
+                    title = "Auto-stop service",
+                    subtitle = "Release the foreground card when the queue is empty",
+                    checked = settings.autoStopService,
+                    onChange = { v -> onEdit { it.copy(autoStopService = v) } }
+                )
+                Spacer(Modifier.height(10.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    icon = PdmIcons.Refresh,
+                    title = "Auto-retry on failure",
+                    subtitle = "Reconnect instead of failing straight away",
+                    checked = settings.autoRetry,
+                    onChange = { v -> onEdit { it.copy(autoRetry = v) } }
                 )
                 Spacer(Modifier.height(12.dp))
                 ChipRow(
                     values = listOf(0, 1, 2, 5),
                     selected = settings.retries,
-                    labelOf = { if (it == 0) "Off" else it.toString() },
+                    labelOf = { if (it == 0) "No retries" else "$it retries" },
                     onPick = { v -> onEdit { it.copy(retries = v) } }
-                )
-
-                Spacer(Modifier.height(12.dp))
-                ToggleRow(
-                    icon = PdmIcons.Refresh,
-                    title = "Resume when network returns",
-                    subtitle = "Continue failed transfers automatically",
-                    checked = settings.autoRetry,
-                    onChange = { v -> onEdit { it.copy(autoRetry = v) } }
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
-            Group("Bandwidth") {
-                SettingHeader(
-                    PdmIcons.Bolt,
-                    "Speed cap",
-                    "Throttle the whole engine"
+            // ---------------------------------------------------------------- scheduler
+            Group("Scheduler") {
+                ToggleRow(
+                    icon = PdmIcons.Clock,
+                    title = "Run only in a time window",
+                    subtitle = "Everything outside it stays queued",
+                    checked = settings.scheduleEnabled,
+                    onChange = { v -> onEdit { it.copy(scheduleEnabled = v) } }
                 )
+                if (settings.scheduleEnabled) {
+                    Spacer(Modifier.height(14.dp))
+                    HourStepper(
+                        title = "Start time",
+                        value = settings.startHour,
+                        range = 0..23,
+                        onChange = { v -> onEdit { it.copy(startHour = v) } }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    HourStepper(
+                        title = "Stop time",
+                        value = settings.stopHour,
+                        range = 1..24,
+                        onChange = { v -> onEdit { it.copy(stopHour = v) } }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ---------------------------------------------------------------- network
+            Group("Network & bandwidth") {
+                ToggleRow(
+                    icon = PdmIcons.Wifi,
+                    title = "Wi-Fi only",
+                    subtitle = "Hold the queue until Wi-Fi is back",
+                    checked = settings.wifiOnly,
+                    onChange = { v -> onEdit { it.copy(wifiOnly = v) } }
+                )
+                Spacer(Modifier.height(10.dp))
+                Hairline()
                 Spacer(Modifier.height(12.dp))
+                SettingHeader(PdmIcons.Bolt, "Speed cap", "Throttle the whole engine")
+                Spacer(Modifier.height(10.dp))
                 ChipRow(
                     values = listOf(0, 1024, 3072, 5120, 10240),
                     selected = settings.speedLimitKb,
                     labelOf = { if (it == 0) "Off" else "${it / 1024} MB" },
                     onPick = { v -> onEdit { it.copy(speedLimitKb = v) } }
                 )
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            Group("Network") {
-                ToggleRow(
-                    icon = PdmIcons.Wifi,
-                    title = "Wi-Fi only",
-                    subtitle = "Queue everything else until Wi-Fi is back",
-                    checked = settings.wifiOnly,
-                    onChange = { v -> onEdit { it.copy(wifiOnly = v) } }
-                )
-                Spacer(Modifier.height(12.dp))
-                Hairline()
-                Spacer(Modifier.height(14.dp))
-                SettingHeader(
-                    PdmIcons.Link,
-                    "User agent",
-                    "Some hosts block non-browser requests"
-                )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
+                SettingHeader(PdmIcons.Link, "User agent", "Some hosts refuse non-browser clients")
+                Spacer(Modifier.height(10.dp))
                 ChipRow(
                     values = listOf(0, 1, 2),
                     selected = settings.userAgentMode,
@@ -180,31 +268,30 @@ fun SettingsScreen(
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
-            Group("Notifications") {
+            // ---------------------------------------------------------------- interface
+            Group("Interface") {
                 ToggleRow(
-                    icon = PdmIcons.Bell,
-                    title = "Progress card",
-                    subtitle = "Live progress, speed and controls",
-                    checked = settings.notifyProgress,
-                    onChange = { v -> onEdit { it.copy(notifyProgress = v) } }
+                    icon = PdmIcons.Stack,
+                    title = "Compact rows",
+                    subtitle = "Tighter download cards",
+                    checked = settings.compactRows,
+                    onChange = { v -> onEdit { it.copy(compactRows = v) } }
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Hairline()
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 ToggleRow(
-                    icon = PdmIcons.Check,
-                    title = "Sound when finished",
-                    subtitle = "Play a sound for completed downloads",
-                    checked = settings.notifySound,
-                    onChange = { v -> onEdit { it.copy(notifySound = v) } }
+                    icon = PdmIcons.Bolt,
+                    title = "Show live speed",
+                    subtitle = "Speed and ETA on every running download",
+                    checked = settings.showSpeed,
+                    onChange = { v -> onEdit { it.copy(showSpeed = v) } }
                 )
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            Group("Behaviour") {
+                Spacer(Modifier.height(10.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
                 ToggleRow(
                     icon = PdmIcons.Clipboard,
                     title = "Clipboard suggestions",
@@ -212,19 +299,9 @@ fun SettingsScreen(
                     checked = settings.clipboardWatch,
                     onChange = { v -> onEdit { it.copy(clipboardWatch = v) } }
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Hairline()
-                Spacer(Modifier.height(12.dp))
-                ToggleRow(
-                    icon = PdmIcons.Folder,
-                    title = "Overwrite existing files",
-                    subtitle = "Otherwise a numbered copy is created",
-                    checked = settings.overwrite,
-                    onChange = { v -> onEdit { it.copy(overwrite = v) } }
-                )
-                Spacer(Modifier.height(12.dp))
-                Hairline()
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 ToggleRow(
                     icon = PdmIcons.Shield,
                     title = "SHA-256 checksums",
@@ -232,61 +309,51 @@ fun SettingsScreen(
                     checked = settings.checksums,
                     onChange = { v -> onEdit { it.copy(checksums = v) } }
                 )
+                Spacer(Modifier.height(10.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    icon = PdmIcons.Folder,
+                    title = "Overwrite existing files",
+                    subtitle = "Otherwise a numbered copy is created",
+                    checked = settings.overwrite,
+                    onChange = { v -> onEdit { it.copy(overwrite = v) } }
+                )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
+            // ---------------------------------------------------------------- storage
             Group("Storage") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(PdmIcons.Folder, null, Modifier.size(18.dp), tint = Pdm.Muted)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Save location", style = MaterialTheme.typography.titleMedium, color = Pdm.Text)
-                        Text(
-                            "Internal storage/Download/PDM",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Pdm.Faint
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatBlock("Downloaded", Fmt.bytes(stats.totalBytes), Modifier.weight(1f))
                     StatBlock("Finished", stats.completed.toString(), Modifier.weight(1f))
-                    StatBlock("Active", stats.active.toString(), Modifier.weight(1f))
+                    StatBlock("Cache", Fmt.bytes(stats.cacheBytes), Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(14.dp))
-                WideAction(
-                    icon = PdmIcons.Trash,
-                    label = "Clear completed downloads",
-                    onClick = onClearCompleted
-                )
+                NavRow(PdmIcons.Trash, "Clear completed downloads", "${stats.completed} entries", onClearCompleted)
+                Spacer(Modifier.height(8.dp))
+                NavRow(PdmIcons.Database, "Clear cache", Fmt.bytes(stats.cacheBytes), onClearCache)
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
+
+            // ---------------------------------------------------------------- data
+            Group("Data") {
+                NavRow(PdmIcons.External, "Export download list", "Share as JSON", onExportDownloads)
+                Spacer(Modifier.height(8.dp))
+                NavRow(PdmIcons.Copy, "Export settings", "Share as JSON", onExportSettings)
+                Spacer(Modifier.height(8.dp))
+                NavRow(PdmIcons.Refresh, "Reset settings", "Back to defaults", onResetSettings)
+            }
+
+            Spacer(Modifier.height(16.dp))
 
             Group("Diagnostics") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(PdmIcons.Bug, null, Modifier.size(18.dp), tint = Pdm.Muted)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Crash reports", style = MaterialTheme.typography.titleMedium, color = Pdm.Text)
-                        Text(
-                            "Stack traces are stored locally, never uploaded",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Pdm.Faint
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                WideAction(
-                    icon = PdmIcons.External,
-                    label = "Show last crash log",
-                    onClick = onShowCrash
-                )
+                NavRow(PdmIcons.Bug, "Last crash log", "Copy or share the stack trace", onShowCrash)
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
             Group("About") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -389,6 +456,70 @@ private fun ToggleRow(
 }
 
 @Composable
+private fun NavRow(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Pdm.SurfaceAlt, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(16.dp), tint = Pdm.Text)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = Pdm.Text,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = Pdm.Faint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(140.dp)
+        )
+    }
+}
+
+@Composable
+private fun HourStepper(title: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = Pdm.Text,
+            modifier = Modifier.weight(1f)
+        )
+        IconCircle(
+            icon = PdmIcons.Back,
+            contentDescription = "Earlier",
+            onClick = { onChange(if (value <= range.first) range.first else value - 1) },
+            size = 32.dp,
+            iconSize = 13.dp
+        )
+        Text(
+            text = "%02d:00".format(value % 24),
+            style = MaterialTheme.typography.titleMedium,
+            color = Pdm.Text,
+            modifier = Modifier
+                .padding(horizontal = 14.dp)
+                .width(52.dp)
+        )
+        IconCircle(
+            icon = PdmIcons.Back,
+            contentDescription = "Later",
+            onClick = { onChange(if (value >= range.last) range.last else value + 1) },
+            size = 32.dp,
+            iconSize = 13.dp,
+            modifier = Modifier.rotate(180f)
+        )
+    }
+}
+
+@Composable
 private fun StatBlock(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
@@ -402,21 +533,5 @@ private fun StatBlock(label: String, value: String, modifier: Modifier = Modifie
         )
         Spacer(Modifier.height(4.dp))
         Text(value, style = MaterialTheme.typography.titleMedium, color = Pdm.Text)
-    }
-}
-
-@Composable
-private fun WideAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Pdm.SurfaceAlt, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = Pdm.Text)
-        Spacer(Modifier.width(10.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Pdm.Text)
     }
 }

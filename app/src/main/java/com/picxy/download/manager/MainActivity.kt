@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.picxy.download.manager.crash.CrashHandler
+import com.picxy.download.manager.data.DStatus
 import com.picxy.download.manager.ui.CrashScreen
 import com.picxy.download.manager.ui.PdmRoot
 import com.picxy.download.manager.ui.theme.PdmTheme
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
 
     private val pendingUrl = MutableStateFlow<String?>(null)
+    private var autoResumeDone = false
 
     private val notifications = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -33,6 +35,19 @@ class MainActivity : ComponentActivity() {
     private val storage = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+
+    private val folderPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        PdmApp.instance.settings.edit { it.copy(saveTree = uri.toString()) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,11 +84,31 @@ class MainActivity : ComponentActivity() {
                 } else {
                     PdmRoot(
                         pendingUrl = pendingUrl,
-                        onShowCrash = { crash = CrashHandler.read(this) ?: "No crash has been recorded." }
+                        onShowCrash = { crash = CrashHandler.read(this) ?: "No crash has been recorded." },
+                        onPickFolder = { folderPicker.launch(null) }
                     )
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppForeground.visible = true
+        if (!autoResumeDone) {
+            autoResumeDone = true
+            val app = PdmApp.instance
+            if (app.settings.value.autoResume) {
+                app.store.items.value
+                    .filter { it.status == DStatus.PAUSED }
+                    .forEach { app.engine.start(it.id) }
+            }
+        }
+    }
+
+    override fun onStop() {
+        AppForeground.visible = false
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
