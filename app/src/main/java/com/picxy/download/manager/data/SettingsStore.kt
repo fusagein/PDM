@@ -40,7 +40,10 @@ data class AppSettings(
     // Behaviour
     val clipboardWatch: Boolean = true,
     val overwrite: Boolean = false,
-    val checksums: Boolean = true
+    val checksums: Boolean = true,
+    // Browser
+    val adBlock: Boolean = true,
+    val desktopMode: Boolean = false
 ) {
     val userAgent: String
         get() = when (userAgentMode) {
@@ -72,6 +75,8 @@ data class AppSettings(
         put("clipboardWatch", clipboardWatch)
         put("overwrite", overwrite)
         put("checksums", checksums)
+        put("adBlock", adBlock)
+        put("desktopMode", desktopMode)
     }
 
     companion object {
@@ -103,7 +108,9 @@ data class AppSettings(
             showSpeed = o.optBoolean("showSpeed", base.showSpeed),
             clipboardWatch = o.optBoolean("clipboardWatch", base.clipboardWatch),
             overwrite = o.optBoolean("overwrite", base.overwrite),
-            checksums = o.optBoolean("checksums", base.checksums)
+            checksums = o.optBoolean("checksums", base.checksums),
+            adBlock = o.optBoolean("adBlock", base.adBlock),
+            desktopMode = o.optBoolean("desktopMode", base.desktopMode)
         )
     }
 }

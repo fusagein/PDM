@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.picxy.download.manager.BuildConfig
+import com.picxy.download.manager.browser.AdBlock
 import com.picxy.download.manager.data.AppSettings
 import com.picxy.download.manager.ui.theme.Pdm
 import com.picxy.download.manager.util.Fmt
@@ -324,6 +325,32 @@ fun SettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             // ---------------------------------------------------------------- storage
+            Group("Browser") {
+                ToggleRow(
+                    icon = PdmIcons.Shield,
+                    title = "AdBlock",
+                    subtitle = if (AdBlock.isLoaded) {
+                        "${AdBlock.size} domains blocked at the network level"
+                    } else {
+                        "Loading the bundled blocklist…"
+                    },
+                    checked = settings.adBlock,
+                    onChange = { v -> onEdit { it.copy(adBlock = v) } }
+                )
+                Spacer(Modifier.height(10.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    icon = PdmIcons.External,
+                    title = "Desktop user agent",
+                    subtitle = "Ask sites for the full desktop layout",
+                    checked = settings.desktopMode,
+                    onChange = { v -> onEdit { it.copy(desktopMode = v) } }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
             Group("Storage") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatBlock("Downloaded", Fmt.bytes(stats.totalBytes), Modifier.weight(1f))
@@ -451,35 +478,6 @@ private fun ToggleRow(
                 uncheckedTrackColor = Pdm.Elevated,
                 uncheckedBorderColor = Pdm.Hair
             )
-        )
-    }
-}
-
-@Composable
-private fun NavRow(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Pdm.SurfaceAlt, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = Pdm.Text)
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = Pdm.Text,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = Pdm.Faint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(140.dp)
         )
     }
 }

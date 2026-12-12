@@ -20,7 +20,7 @@ class UiFlowTest {
 
     @Test
     fun empty_state_and_add_sheet_work() {
-        compose.onNodeWithText("Queue is empty").assertIsDisplayed()
+        compose.onNodeWithText("Nothing in the queue").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("New download").performClick()
         compose.onNodeWithText("Start download").assertIsDisplayed()
@@ -33,17 +33,24 @@ class UiFlowTest {
         compose.onNodeWithText("Nothing finished yet").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Queue").performClick()
-        compose.onNodeWithText("Queue is empty").assertIsDisplayed()
+        compose.onNodeWithText("Nothing in the queue").assertIsDisplayed()
     }
 
     @Test
-    fun settings_screen_opens_with_new_sections() {
+    fun browser_opens_with_start_screen() {
+        compose.onNodeWithContentDescription("Browser").performClick()
+        compose.onNodeWithText("Any link you long-press can be sent straight to the download engine.").assertExists()
+    }
+
+    @Test
+    fun settings_screen_opens_with_sections() {
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed()
         compose.onNodeWithText("Folder for files").assertExists()
         compose.onNodeWithText("Simultaneous downloads").assertExists()
         compose.onNodeWithText("AUTOMATION").assertExists()
         compose.onNodeWithText("SCHEDULER").assertExists()
+        compose.onNodeWithText("BROWSER").assertExists()
         compose.onNodeWithText("DATA").assertExists()
     }
 
@@ -56,6 +63,6 @@ class UiFlowTest {
     @Test
     fun search_toggles() {
         compose.onNodeWithContentDescription("Search").performClick()
-        compose.onNodeWithText("Search downloads").assertIsDisplayed()
+        compose.onNodeWithText("Search name or URL").assertIsDisplayed()
     }
 }

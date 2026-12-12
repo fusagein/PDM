@@ -1,6 +1,7 @@
 package com.picxy.download.manager
 
 import android.app.Application
+import com.picxy.download.manager.browser.AdBlock
 import com.picxy.download.manager.crash.CrashHandler
 import com.picxy.download.manager.data.DownloadStore
 import com.picxy.download.manager.data.SettingsStore
@@ -24,6 +25,9 @@ class PdmApp : Application() {
         store = DownloadStore(this)
         settings = SettingsStore(this)
         engine = DownloadEngine(this, store, settings)
+
+        // 87k ad domains are parsed once, off the main thread.
+        Thread { AdBlock.load(applicationContext) }.start()
     }
 
     companion object {

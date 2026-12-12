@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A fast, native, monochrome download manager for Android.</b><br/>
-  Up to 16 parallel connections · byte-exact resume · queue, retries and rules · no ads · no trackers
+  Up to 16 parallel connections · byte-exact resume · built-in browser with ad blocking · no ads, no trackers
 </p>
 
 <p align="center">
@@ -51,9 +51,20 @@ signal, or the process is killed.
 - **SHA-256 checksums** — computed while the parts are assembled, shown per download.
 - **MediaStore output** — finished files land in `Downloads/PDM`, visible to any file manager.
 
-**Interface**
+**Browser**
 
-- Pure black canvas, white ink, hairline structure — a deliberately monochrome design system.
+- Full in-app browser: address bar, back/forward, reload, desktop mode.
+- **AdBlock** — 87,679 domains from the StevenBlack merged hosts list, enforced at the network
+  layer in `shouldInterceptRequest`, with a live block counter.
+- **Long-press any link** for a popup with the real file name, content type and size (HEAD
+  probe), plus a thread picker before queueing.
+- **Links on page** — collect every link in the page, tick the ones you want, queue them in one go.
+
+**Design**
+
+- A real token system: one neutral ramp, a five-step type scale, a 4dp spacing grid and three
+  corner radii. Rows are separated by 1px rules rather than nested cards.
+- Monochrome by construction: white is the only accent, colour is reserved for failure.
 - **Inter** everywhere, with a tight typographic hierarchy.
 - Spring motion: press scaling, animated progress with a travelling sheen, a throughput sparkline,
   placement animation in the list.
@@ -84,7 +95,7 @@ signal, or the process is killed.
 ## Testing
 
 ```bash
-./gradlew testDebugUnitTest      # 11 tests, JVM only - no emulator needed
+./gradlew testDebugUnitTest      # 13 tests, JVM only - no emulator needed
 ```
 
 | Test | What it proves |
@@ -92,8 +103,9 @@ signal, or the process is killed.
 | `EngineTest.downloads_segmented_file_and_publishes_it` | a real 3 MB file is downloaded from a real HTTP server (MockWebServer) through parallel byte-range requests, assembled, checksum-matched and published |
 | `EngineTest.rejects_invalid_urls` | bad input never creates a task |
 | `LaunchTest` | `MainActivity` composes and renders the home screen under Robolectric |
+| `AdBlockTest` | 87k rules load, ad hosts blocked, subdomains matched, normal sites pass |
 | `SettingsTest` (×2) | settings JSON round-trip and catalogue folder mapping |
-| `UiFlowTest` (×5) | empty state, add sheet, bottom-bar tabs, settings, help and search |
+| `UiFlowTest` (×6) | empty state, add sheet, tabs, browser, settings sections, help, search |
 | `IconsTest` | all 28 Tabler icons parse into `ImageVector`s |
 
 CI runs the same suite on every push and again before a release is published.
@@ -144,6 +156,8 @@ next to it, which is what makes resume exact.
 ## Credits
 
 - Icons: [Tabler Icons](https://tabler.io/icons) — MIT, Copyright (c) Tabler.
+- Ad blocking rules: [StevenBlack/hosts](https://github.com/StevenBlack/hosts) consolidated list
+  (MIT) — see [docs/BLOCKLIST.md](docs/BLOCKLIST.md).
 - Type: [Inter](https://rsms.me/inter/) by Rasmus Andersson — SIL Open Font License 1.1.
 
 ## License

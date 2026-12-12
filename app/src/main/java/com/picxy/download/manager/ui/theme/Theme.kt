@@ -15,20 +15,56 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.picxy.download.manager.R
 
-/** Monochrome design tokens. Pure black canvas, white ink, hairline structure. */
+/**
+ * Design tokens.
+ *
+ * The palette is a single neutral ramp sampled from the same hue, so surfaces stack without
+ * looking tinted. Contrast is spent deliberately: one near-white for text, one mid grey for
+ * metadata, one faint grey for structure. Accent colour is pure white and used only for the
+ * primary action and for live data.
+ */
 object Pdm {
-    val Ink = Color(0xFF07070A)
-    val Surface = Color(0xFF0E0E12)
-    val SurfaceAlt = Color(0xFF15151A)
-    val Elevated = Color(0xFF1E1E25)
-    val Hair = Color(0xFF262630)
-    val Text = Color(0xFFF5F5F7)
-    val Muted = Color(0xFF8C8C99)
-    val Faint = Color(0xFF5A5A66)
+    // ---- surfaces, lowest to highest
+    val Ink = Color(0xFF0A0B0D)          // app background
+    val Surface = Color(0xFF101215)      // bars, sheets
+    val SurfaceAlt = Color(0xFF15181C)   // inputs, raised blocks
+    val Elevated = Color(0xFF1C2025)     // pressed / selected
+
+    // ---- structure
+    val Hair = Color(0xFF23262B)         // 1px rules
+    val HairSoft = Color(0xFF191C20)     // separators inside dense lists
+
+    // ---- ink
+    val Text = Color(0xFFEDEEF0)
+    val Muted = Color(0xFF9BA1A8)
+    val Faint = Color(0xFF666C73)
+
+    // ---- signal
     val White = Color(0xFFFFFFFF)
-    val OnWhite = Color(0xFF07070A)
-    val Danger = Color(0xFFFF5D5D)
-    val Ok = Color(0xFFEDEDF2)
+    val OnWhite = Color(0xFF0A0B0D)
+    val Danger = Color(0xFFFF6B6B)
+    val Ok = Color(0xFFB9F5C9)
+}
+
+/** 4dp grid. Everything in the UI is a multiple of these. */
+object Space {
+    val xxs = 2.dp
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val xl = 24.dp
+    val xxl = 32.dp
+    /** Standard horizontal page margin. */
+    val page = 20.dp
+}
+
+/** Corner radii. Small radii on dense controls, one large radius for sheets. */
+object Radius {
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val sheet = 24.dp
 }
 
 val Inter = FontFamily(
@@ -39,86 +75,112 @@ val Inter = FontFamily(
     Font(R.font.inter_extrabold, FontWeight.ExtraBold)
 )
 
+/**
+ * Type scale: 5 steps of hierarchy, each with a defined size / line-height / tracking pair.
+ * Numbers are tabular-friendly (Inter's default figures are proportional, so we avoid
+ * animating digits inside body text).
+ */
 private val PdmTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = Inter,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 40.sp,
-        letterSpacing = (-1.4).sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-1.1).sp
+    ),
+    displayMedium = TextStyle(
+        fontFamily = Inter,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.6).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = Inter,
-        fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        letterSpacing = (-0.8).sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.4).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = Inter,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        letterSpacing = (-0.4).sp
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
         fontFamily = Inter,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
-        letterSpacing = (-0.2).sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.1).sp
     ),
     titleMedium = TextStyle(
         fontFamily = Inter,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp
     ),
     titleSmall = TextStyle(
         fontFamily = Inter,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = Inter,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp
+        fontSize = 14.sp,
+        lineHeight = 21.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = Inter,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp
     ),
     bodySmall = TextStyle(
         fontFamily = Inter,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.5.sp,
+        lineHeight = 16.sp
     ),
     labelLarge = TextStyle(
         fontFamily = Inter,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.5.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
+        letterSpacing = 0.sp
     ),
     labelMedium = TextStyle(
         fontFamily = Inter,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp
+        fontSize = 11.sp,
+        lineHeight = 14.sp
     ),
     labelSmall = TextStyle(
         fontFamily = Inter,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 9.sp,
-        letterSpacing = 1.6.sp
+        fontSize = 9.5.sp,
+        lineHeight = 12.sp,
+        letterSpacing = 1.3.sp
     )
 )
 
 private val PdmShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(Radius.sm),
+    small = RoundedCornerShape(Radius.sm),
+    medium = RoundedCornerShape(Radius.md),
+    large = RoundedCornerShape(Radius.lg),
+    extraLarge = RoundedCornerShape(Radius.sheet)
 )
 
 private val PdmColors = darkColorScheme(
     primary = Pdm.White,
     onPrimary = Pdm.OnWhite,
-    secondary = Color(0xFFC9C9D4),
+    secondary = Pdm.Muted,
     onSecondary = Pdm.OnWhite,
     background = Pdm.Ink,
     onBackground = Pdm.Text,
