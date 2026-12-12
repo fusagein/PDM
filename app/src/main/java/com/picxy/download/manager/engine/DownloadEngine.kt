@@ -260,7 +260,8 @@ class DownloadEngine(
                         if (ranged && response.code == 200) throw IOException("Server ignored range request")
                         val limited = perConnectionLimit(workerCount)
                         val throttle = Throttle(limited)
-                        val input = response.body.byteStream()
+                        val body = response.body ?: throw IOException("Empty response body")
+                        val input = body.byteStream()
                         FileOutputStream(part, offset > 0).use { out ->
                             val buffer = ByteArray(BUFFER)
                             while (true) {
