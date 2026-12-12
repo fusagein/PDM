@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#07070A")))
+        window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#080808")))
 
         consume(intent)
         askForPermissions()

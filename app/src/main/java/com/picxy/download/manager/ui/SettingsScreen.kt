@@ -171,55 +171,61 @@ fun SettingsScreen(
 @Composable
 private fun CategoryList(onBack: () -> Unit, onOpen: (String) -> Unit, stats: LibraryStats) {
     Column(Modifier.fillMaxSize().background(Pdm.Ink)) {
-        ScreenBar(title = "Settings", subtitle = "${stats.active} active · ${stats.completed} finished", onBack = onBack)
+        PageHead(
+            crumb = "PDM",
+            title = "Settings",
+            meta = "${stats.active} active · ${stats.completed} finished",
+            onBack = onBack
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
+                .padding(horizontal = Space.md)
                 .padding(bottom = Space.xl)
         ) {
-            CATEGORIES.forEach { category ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpen(category.id) }
-                        .padding(horizontal = Space.page, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
+            Text(
+                text = "Categories",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Pdm.Faint,
+                modifier = Modifier.padding(horizontal = Space.sm, vertical = Space.sm)
+            )
+            Panel(padding = 6) {
+                CATEGORIES.forEach { category ->
+                    Row(
                         modifier = Modifier
-                            .size(42.dp)
-                            .background(Pdm.Surface, RoundedCornerShape(Radius.md))
-                            .border(1.dp, Pdm.Hair, RoundedCornerShape(Radius.md)),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .clickable { onOpen(category.id) }
+                            .padding(horizontal = Space.md, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(category.icon, null, Modifier.size(19.dp), tint = Pdm.Text)
-                    }
-                    Spacer(Modifier.width(Space.lg))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = category.title,
-                            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 16.sp),
-                            color = Pdm.Text
+                        Icon(category.icon, null, Modifier.size(17.dp), tint = Pdm.Muted)
+                        Spacer(Modifier.width(Space.md))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = category.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Pdm.Text
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = category.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Pdm.Faint,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(Space.sm))
+                        Icon(
+                            imageVector = PdmIcons.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = Pdm.Faint
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = category.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Pdm.Faint,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
-                    Spacer(Modifier.width(Space.sm))
-                    Icon(
-                        imageVector = PdmIcons.Back,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp).rotate(180f),
-                        tint = Pdm.Faint
-                    )
                 }
             }
         }
@@ -244,16 +250,23 @@ private fun CategoryDetail(
 ) {
     val category = CATEGORIES.first { it.id == id }
     Column(Modifier.fillMaxSize().background(Pdm.Ink)) {
-        ScreenBar(title = category.title, subtitle = category.summary, onBack = onBack)
+        PageHead(
+            crumb = "Settings",
+            title = category.title,
+            meta = category.summary,
+            onBack = onBack
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = Space.page)
+                .padding(horizontal = Space.md)
                 .padding(bottom = Space.xxl)
         ) {
+            Panel(padding = 4) {
+            Column(Modifier.padding(horizontal = Space.md)) {
             when (id) {
                 "downloading" -> {
                     NavRow(PdmIcons.Folder, "Folder for files", folderLabel, onPickFolder)
@@ -492,6 +505,8 @@ private fun CategoryDetail(
                     )
                 }
             }
+            }
+            }
         }
     }
 }
@@ -499,13 +514,13 @@ private fun CategoryDetail(
 /* ------------------------------------------------------------------ pieces */
 
 @Composable
-private fun ScreenBar(title: String, subtitle: String, onBack: () -> Unit) {
+private fun PageHead(crumb: String, title: String, meta: String, onBack: () -> Unit) {
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(56.dp)
+                .height(52.dp)
                 .padding(horizontal = Space.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -513,29 +528,32 @@ private fun ScreenBar(title: String, subtitle: String, onBack: () -> Unit) {
                 icon = PdmIcons.Back,
                 contentDescription = "Back",
                 onClick = onBack,
-                size = 40.dp,
-                iconSize = 18.dp,
+                size = 36.dp,
+                iconSize = 16.dp,
                 bordered = false
             )
-            Spacer(Modifier.width(Space.xs))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.displayMedium.copy(fontSize = 21.sp),
-                    color = Pdm.Text
-                )
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Pdm.Faint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            Spacer(Modifier.width(Space.sm))
+            Icon(PdmIcons.Grid, null, Modifier.size(13.dp), tint = Pdm.Muted)
+            Spacer(Modifier.width(Space.sm))
+            Text(crumb, style = MaterialTheme.typography.titleMedium, color = Pdm.Muted)
         }
-        Hairline()
+        Column(Modifier.padding(horizontal = Space.page)) {
+            Spacer(Modifier.height(Space.xs))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.displayLarge,
+                color = Pdm.Text
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = Pdm.Faint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(Space.lg))
+        }
     }
 }
 

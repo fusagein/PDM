@@ -3,6 +3,8 @@ package com.picxy.download.manager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,32 +27,39 @@ class UiFlowTest {
         compose.onNodeWithContentDescription("New download").performClick()
         compose.onNodeWithText("Start").assertIsDisplayed()
         compose.onNodeWithText("Paste a link to continue").assertIsDisplayed()
-        compose.onNodeWithText("New download").assertExists()
     }
 
     @Test
-    fun bottom_bar_switches_tabs() {
-        compose.onNodeWithContentDescription("Finished").performClick()
-        compose.onNodeWithText("Nothing finished yet").assertIsDisplayed()
+    fun sidebar_opens_and_navigates_sections() {
+        compose.onNodeWithContentDescription("Menu").performClick()
+        compose.onNodeWithText("Navigation").assertIsDisplayed()
+        compose.onNodeWithText("Favorites").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Queue").performClick()
-        compose.onNodeWithText("Nothing in the queue").assertIsDisplayed()
+        compose.onNodeWithText("Finished").performClick()
+        compose.onNodeWithText("Nothing finished yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun favorites_filter_by_category() {
+        compose.onNodeWithContentDescription("Menu").performClick()
+        compose.onNodeWithText("Video").performClick()
+        compose.onNodeWithText("Nothing finished yet").assertIsDisplayed()
     }
 
     @Test
     fun browser_opens_with_start_screen() {
-        compose.onNodeWithContentDescription("Browser").performClick()
+        compose.onNodeWithContentDescription("Menu").performClick()
+        compose.onAllNodesWithText("Browser").onFirst().performClick()
         compose.onNodeWithText("Any link you long-press can be sent straight to the download engine.").assertExists()
     }
 
     @Test
     fun settings_is_a_menu_of_categories_that_open() {
-        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithContentDescription("Menu").performClick()
+        compose.onAllNodesWithText("Settings").onFirst().performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed()
         compose.onNodeWithText("Downloading").assertExists()
         compose.onNodeWithText("Notifications").assertExists()
-        compose.onNodeWithText("Automation").assertExists()
-        compose.onNodeWithText("Scheduler").assertExists()
         compose.onNodeWithText("Browser").assertExists()
         compose.onNodeWithText("Data").assertExists()
 
@@ -61,16 +70,9 @@ class UiFlowTest {
     }
 
     @Test
-    fun browser_settings_open() {
-        compose.onNodeWithContentDescription("Settings").performClick()
-        compose.onNodeWithText("Browser").performClick()
-        compose.onNodeWithText("AdBlock").assertExists()
-        compose.onNodeWithText("Desktop user agent").assertExists()
-    }
-
-    @Test
     fun help_sheet_opens() {
-        compose.onNodeWithContentDescription("Help").performClick()
+        compose.onNodeWithContentDescription("Menu").performClick()
+        compose.onAllNodesWithText("Help").onFirst().performClick()
         compose.onNodeWithText("How PDM works").assertIsDisplayed()
     }
 

@@ -62,9 +62,13 @@ signal, or the process is killed.
 
 **Design**
 
-- A real token system: one neutral ramp, a five-step type scale, a 4dp spacing grid and three
-  corner radii. Rows are separated by 1px rules rather than nested cards.
-- Monochrome by construction: white is the only accent, colour is reserved for failure.
+- Dashboard shell: a sidebar drawer (search, Navigation, Favorites with category filters), a big
+  greeting, stat tiles and a transfer-rate panel with a bar chart, a dashed read line and a value
+  bubble.
+- Palette `#080808` canvas / `#0E0E0E` panels / `#161616` highlight / `#1F1F1F` hairlines, one
+  near-white ink and two greys.
+- Token system: five-step type scale, 4dp spacing grid, three corner radii.
+- **Only Tabler Icons** — 50 outline glyphs, launcher mark and notification icon included.
 - **Inter** everywhere, with a tight typographic hierarchy.
 - Spring motion: press scaling, animated progress with a travelling sheen, a throughput sparkline,
   placement animation in the list.

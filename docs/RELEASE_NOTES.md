@@ -1,56 +1,57 @@
-# PDM 1.4.0
+# PDM 1.5.0
 
-Two changes you asked for: every link now offers **Start** or **Queue**, and the whole shell
-follows the layout of the reference screenshots — in the same black-and-white palette.
+The interface is now built on the dashboard language of the reference: a sidebar with search
+and sections, a big greeting, stat tiles and a chart panel — in `#080808` / `#161616`.
 
-### Start or Queue
+### Palette
 
-When a link is picked — in the browser, in the long-press popup, from "links on page", or from
-the paste sheet — you now get two actions:
+| Token | Value | Used for |
+|---|---|---|
+| canvas | `#080808` | window, page background |
+| panel | `#0E0E0E` | cards, sheets, list container |
+| highlight | `#161616` | active nav row, inputs, pressed state |
+| hairline | `#1F1F1F` | 1px borders and rules |
+| text | `#F2F2F2` | primary ink |
+| muted | `#8A8A8A` · faint `#5C5C5C` | metadata, structure |
 
-- **Start** — added to the queue and transfers immediately (subject to your concurrency limit).
-- **Queue** — added to the list but **held**: nothing is transferred until you press play.
+### Sidebar (drawer)
 
-Held items are a first-class state (`HELD`), not a paused download: they are not picked up by the
-queue pump, they do not keep the foreground service alive, and they survive a restart. Press the
-play button on the row (or the detail sheet) to release them.
+Matches the reference panel row for row:
 
-### Shell layout, matching the reference
+- brand tile + **PDM** + collapse icon;
+- search field with the `⌘ K` hint (styled from Tabler’s *command* glyph);
+- **Navigation** section — Dashboard (active, `#161616`), Queue, Finished, Browser, Settings,
+  Help, each with a leading Tabler icon and a trailing chevron or count;
+- **Favorites** section — Video, Music, Images, Documents with a right-aligned `FOLDER` label.
+  Tapping one filters the finished list by that category (with a clearable chip in the header);
+- “Pause everything”, and the live rate / version in the footer.
 
-**Home**
+### Dashboard
 
-- Top bar exactly as in the reference: hamburger menu, large screen title (`Queue` / `Finished`),
-  then search, help and filter on the right, with the live speed under the title.
-- Bottom bar with seven controls: pause/resume all, settings, browser, the outlined **+**,
-  **Queue** and **Finished** (each with a count badge and a label), and sort.
-- Clipboard bar above the bottom bar: *"PDM pasted from your clipboard"* with an add action and
-  a dismiss cross.
-- The hamburger opens a drawer with the sections and a live speed readout.
+- Breadcrumb row: menu · grid · **Downloads** · “3 live”.
+- Large time-based greeting (`Good morning / afternoon / evening.`) with a one-line summary.
+- Horizontally scrolling **stat tiles**: Active, Throughput, Completed — big numbers, small
+  notes, Tabler glyph in the corner.
+- **Transfer rate** panel: value, delta line, a bar per sample with the current bar highlighted,
+  a dashed read line and a floating value bubble; the axis is labelled `-90s … now`.
+- Then the download list, separated by hairlines.
 
-**Settings**
+### Settings
 
-- Now a menu of nine categories, each with an icon chip, a title and a one-line summary —
-  `Folder for files • Simultaneous downloads • Threads per download`, and so on.
-- Tapping a category opens its own page with the real controls: downloading, notifications,
-  automation, cataloguing, scheduler, interface, browser, data, about.
-- Every row is a full-width hairline list; switches, chips and steppers are the same components
-  used everywhere else.
+Same grammar: a page header with breadcrumb + big title, then a panel of categories — icon,
+title, one-line summary, chevron. Each category opens its own panel of controls.
 
-Colour is unchanged: `#0A0B0D` canvas, one near-white text tone, hairline structure. The
-reference uses coloured category bubbles; here they are monochrome chips so the palette stays
-black and white.
+### Icons
+
+Everything is **Tabler Icons** (outline set, MIT): 50 glyphs converted to Compose
+`ImageVector`s at build-prep time, including the launcher mark and the notification icon, which
+are the Tabler `download` glyph. There is no other icon source in the app.
 
 ### Verified
 
-15 tests, all green, run by CI before the APK is built. New in this release:
-
-```
-EngineTest.queued_links_do_not_start_until_asked
-  ↳ a queued link stays HELD with 0 bytes transferred, then completes after start()
-UiFlowTest.settings_is_a_menu_of_categories_that_open
-UiFlowTest.browser_settings_open
-```
+15 tests, all green, run by CI before the APK is built: engine (3), settings (2), ad block (1),
+launch (1), UI flows (7), icon parsing (1).
 
 ### Install
 
-Same signing key — installs straight over 1.3.0.
+Same signing key — installs straight over 1.4.0.

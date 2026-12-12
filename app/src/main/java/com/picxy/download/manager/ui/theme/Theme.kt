@@ -25,25 +25,25 @@ import com.picxy.download.manager.R
  */
 object Pdm {
     // ---- surfaces, lowest to highest
-    val Ink = Color(0xFF0A0B0D)          // app background
-    val Surface = Color(0xFF101215)      // bars, sheets
-    val SurfaceAlt = Color(0xFF15181C)   // inputs, raised blocks
-    val Elevated = Color(0xFF1C2025)     // pressed / selected
+    val Ink = Color(0xFF080808)          // app canvas
+    val Surface = Color(0xFF0E0E0E)      // cards and panels
+    val SurfaceAlt = Color(0xFF161616)   // inputs, highlight, pressed rows
+    val Elevated = Color(0xFF1C1C1C)     // chips, small badges
 
     // ---- structure
-    val Hair = Color(0xFF23262B)         // 1px rules
-    val HairSoft = Color(0xFF191C20)     // separators inside dense lists
+    val Hair = Color(0xFF1F1F1F)         // 1px rules and card borders
+    val HairSoft = Color(0xFF161616)     // separators inside dense lists
 
     // ---- ink
-    val Text = Color(0xFFEDEEF0)
-    val Muted = Color(0xFF9BA1A8)
-    val Faint = Color(0xFF666C73)
+    val Text = Color(0xFFF2F2F2)
+    val Muted = Color(0xFF8A8A8A)
+    val Faint = Color(0xFF5C5C5C)
 
     // ---- signal
     val White = Color(0xFFFFFFFF)
-    val OnWhite = Color(0xFF0A0B0D)
+    val OnWhite = Color(0xFF080808)
     val Danger = Color(0xFFFF6B6B)
-    val Ok = Color(0xFFB9F5C9)
+    val Ok = Color(0xFFFFFFFF)
 }
 
 /** 4dp grid. Everything in the UI is a multiple of these. */
@@ -84,9 +84,9 @@ private val PdmTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = Inter,
         fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-1.1).sp
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-1.3).sp
     ),
     displayMedium = TextStyle(
         fontFamily = Inter,

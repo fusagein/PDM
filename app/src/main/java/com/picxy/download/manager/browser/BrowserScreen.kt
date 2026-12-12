@@ -130,7 +130,7 @@ fun BrowserScreen(
             }
             settings.useWideViewPort = desktopMode
             settings.loadWithOverviewMode = desktopMode
-            setBackgroundColor(android.graphics.Color.parseColor("#0A0B0D"))
+            setBackgroundColor(android.graphics.Color.parseColor("#080808"))
             addJavascriptInterface(
                 object : Any() {
                     @JavascriptInterface
