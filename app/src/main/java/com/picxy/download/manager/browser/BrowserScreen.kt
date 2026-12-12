@@ -217,8 +217,8 @@ fun BrowserScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconCircle(
-                icon = PdmIcons.Close,
-                contentDescription = "Close browser",
+                icon = PdmIcons.Back,
+                contentDescription = "Back",
                 onClick = { if (webView.canGoBack()) webView.goBack() else onExit() },
                 size = 34.dp,
                 iconSize = 14.dp

@@ -16,8 +16,9 @@ class LaunchTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun app_launches_without_crashing() {
-        compose.onNodeWithText("Downloads").assertExists()
-        compose.onNodeWithText("Nothing in the queue").assertExists()
+    fun app_launches_on_the_dashboard() {
+        compose.onNodeWithText("Paste or type a link").assertExists()
+        compose.onNodeWithText("Active tasks").assertExists()
+        compose.onNodeWithText("Throughput").assertExists()
     }
 }

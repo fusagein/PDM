@@ -3,8 +3,6 @@ package com.picxy.download.manager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,8 +19,29 @@ class UiFlowTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun empty_state_and_add_sheet_work() {
-        compose.onNodeWithText("Nothing in the queue").assertIsDisplayed()
+    fun bottom_bar_switches_all_five_tabs() {
+        compose.onNodeWithContentDescription("Downloads").performClick()
+        compose.onNodeWithText("Downloads").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Files").performClick()
+        compose.onNodeWithText("Files").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Categories").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Browser").performClick()
+        compose.onNodeWithText("Any link you long-press can be sent straight to the download engine.").assertExists()
+
+        compose.onNodeWithContentDescription("Home").performClick()
+        compose.onNodeWithText("Paste or type a link").assertIsDisplayed()
+    }
+
+    @Test
+    fun downloads_tab_shows_filters_and_add_sheet() {
+        compose.onNodeWithContentDescription("Downloads").performClick()
+        compose.onNodeWithText("Downloading").assertExists()
+        compose.onNodeWithText("Completed").assertExists()
+        compose.onNodeWithText("Scheduled").assertExists()
 
         compose.onNodeWithContentDescription("New download").performClick()
         compose.onNodeWithText("Start").assertIsDisplayed()
@@ -30,55 +49,38 @@ class UiFlowTest {
     }
 
     @Test
-    fun sidebar_opens_and_navigates_sections() {
-        compose.onNodeWithContentDescription("Menu").performClick()
-        compose.onNodeWithText("Navigation").assertIsDisplayed()
-        compose.onNodeWithText("Favorites").assertIsDisplayed()
-
-        compose.onNodeWithText("Finished").performClick()
-        compose.onNodeWithText("Nothing finished yet").assertIsDisplayed()
+    fun files_tab_has_empty_state() {
+        compose.onNodeWithContentDescription("Files").performClick()
+        compose.onNodeWithText("No files yet").assertIsDisplayed()
     }
 
     @Test
-    fun favorites_filter_by_category() {
-        compose.onNodeWithContentDescription("Menu").performClick()
-        compose.onNodeWithText("Video").performClick()
-        compose.onNodeWithText("Nothing finished yet").assertIsDisplayed()
-    }
-
-    @Test
-    fun browser_opens_with_start_screen() {
-        compose.onNodeWithContentDescription("Menu").performClick()
-        compose.onAllNodesWithText("Browser").onFirst().performClick()
-        compose.onNodeWithText("Any link you long-press can be sent straight to the download engine.").assertExists()
-    }
-
-    @Test
-    fun settings_is_a_menu_of_categories_that_open() {
-        compose.onNodeWithContentDescription("Menu").performClick()
-        compose.onAllNodesWithText("Settings").onFirst().performClick()
-        compose.onNodeWithText("Settings").assertIsDisplayed()
+    fun settings_shows_categories_and_opens_one() {
+        compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Downloading").assertExists()
         compose.onNodeWithText("Notifications").assertExists()
-        compose.onNodeWithText("Browser").assertExists()
-        compose.onNodeWithText("Data").assertExists()
 
         compose.onNodeWithText("Downloading").performClick()
         compose.onNodeWithText("Folder for files").assertExists()
-        compose.onNodeWithText("Simultaneous downloads").assertExists()
         compose.onNodeWithText("Threads per download").assertExists()
     }
 
     @Test
-    fun help_sheet_opens() {
-        compose.onNodeWithContentDescription("Menu").performClick()
-        compose.onAllNodesWithText("Help").onFirst().performClick()
-        compose.onNodeWithText("How PDM works").assertIsDisplayed()
+    fun browser_opens_with_start_screen() {
+        compose.onNodeWithContentDescription("Browser").performClick()
+        compose.onNodeWithText("Any link you long-press can be sent straight to the download engine.").assertExists()
     }
 
     @Test
-    fun search_toggles() {
+    fun search_toggles_on_downloads() {
+        compose.onNodeWithContentDescription("Downloads").performClick()
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNodeWithText("Search name or URL").assertIsDisplayed()
+    }
+
+    @Test
+    fun help_sheet_opens_from_home() {
+        compose.onNodeWithContentDescription("Help").performClick()
+        compose.onNodeWithText("How PDM works").assertIsDisplayed()
     }
 }

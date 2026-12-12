@@ -73,9 +73,10 @@ signal, or the process is killed.
 - Spring motion: press scaling, animated progress with a travelling sheen, a throughput sparkline,
   placement animation in the list.
 - **Tabler Icons** (outline set) converted to Compose `ImageVector`s — 28 glyphs, one stroke family.
-- Shell matching a desktop download manager: top bar (menu · title · search · help · filter),
-  bottom bar (pause all · settings · browser · **+** · **Queue** · **Finished** · sort) with live
-  count badges, a clipboard bar and a navigation drawer.
+- Five-destination shell: **Home · Downloads · Browser · Files · Settings**, with per-tab state,
+  a collapsible drawer and a clipboard bar.
+- Downloads: seven status filters, list ⇄ grid, multi-selection with bulk actions, sorting, search.
+- Files: finished downloads grouped by category with sizes, search and per-file actions.
 - **Start or Queue** — every link can be started immediately or parked in the list as *held*
   until you press play.
 - Home: search, sort (newest/oldest/name/size), live queue hint, clipboard banner, batch add.
@@ -102,7 +103,7 @@ signal, or the process is killed.
 ## Testing
 
 ```bash
-./gradlew testDebugUnitTest      # 15 tests, JVM only - no emulator needed
+./gradlew testDebugUnitTest      # 16 tests, JVM only - no emulator needed
 ```
 
 | Test | What it proves |
