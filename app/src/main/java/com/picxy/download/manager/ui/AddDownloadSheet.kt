@@ -56,7 +56,7 @@ fun AddDownloadSheet(
     initialUrl: String,
     defaultConnections: Int,
     onDismiss: () -> Unit,
-    onStart: (List<String>, Int) -> Unit
+    onStart: (List<String>, Int, Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
@@ -210,30 +210,55 @@ fun AddDownloadSheet(
 
             Spacer(Modifier.height(26.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .background(
-                        color = if (valid) Pdm.White else Pdm.Elevated,
-                        shape = RoundedCornerShape(16.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .height(52.dp)
+                        .background(
+                            color = if (valid) Pdm.White else Pdm.SurfaceAlt,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable(enabled = valid) { onStart(links, connections, true) },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = PdmIcons.Play,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        tint = if (valid) Pdm.OnWhite else Pdm.Faint
                     )
-                    .clickable(enabled = valid) { onStart(links, connections) },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = PdmIcons.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp),
-                    tint = if (valid) Pdm.OnWhite else Pdm.Faint
-                )
-                Spacer(Modifier.width(9.dp))
-                Text(
-                    text = if (links.size > 1) "Download ${links.size} files" else "Start download",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                    color = if (valid) Pdm.OnWhite else Pdm.Faint
-                )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (links.size > 1) "Start ${links.size}" else "Start",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (valid) Pdm.OnWhite else Pdm.Faint
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .background(Pdm.SurfaceAlt, RoundedCornerShape(12.dp))
+                        .border(1.dp, Pdm.Hair, RoundedCornerShape(12.dp))
+                        .clickable(enabled = valid) { onStart(links, connections, false) },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = PdmIcons.Stack,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        tint = if (valid) Pdm.Text else Pdm.Faint
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Queue",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (valid) Pdm.Text else Pdm.Faint
+                    )
+                }
             }
         }
     }

@@ -92,7 +92,7 @@ fun BrowserScreen(
     adBlockEnabled: Boolean,
     desktopMode: Boolean = false,
     onExit: () -> Unit,
-    onEnqueue: (List<String>, Int) -> Unit,
+    onEnqueue: (List<String>, Int, Boolean) -> Unit,
     onOpenDownloads: () -> Unit,
     defaultConnections: Int = 8
 ) {
@@ -405,7 +405,11 @@ fun BrowserScreen(
             onCopy = { pendingLink = null },
             onStart = { url, connections ->
                 pendingLink = null
-                onEnqueue(listOf(url), connections)
+                onEnqueue(listOf(url), connections, true)
+            },
+            onQueue = { url, connections ->
+                pendingLink = null
+                onEnqueue(listOf(url), connections, false)
             }
         )
     }
@@ -414,9 +418,9 @@ fun BrowserScreen(
         LinkPickerSheet(
             links = pageLinks,
             onDismiss = { showLinks = false },
-            onAdd = { urls ->
+            onAdd = { urls, startNow ->
                 showLinks = false
-                onEnqueue(urls, defaultConnections)
+                onEnqueue(urls, defaultConnections, startNow)
             }
         )
     }

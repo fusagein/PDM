@@ -62,7 +62,8 @@ fun LinkSheet(
     defaultConnections: Int,
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
-    onStart: (String, Int) -> Unit
+    onStart: (String, Int) -> Unit,
+    onQueue: (String, Int) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
@@ -159,17 +160,34 @@ fun LinkSheet(
 
             Spacer(Modifier.height(Space.lg))
 
-            PrimaryButton(
-                label = "Add to queue",
-                icon = com.picxy.download.manager.ui.PdmIcons.Download,
-                onClick = { onStart(url, connections) }
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                PrimaryButton(
+                    label = "Start",
+                    icon = com.picxy.download.manager.ui.PdmIcons.Play,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onStart(url, connections) }
+                )
+                GhostButton(
+                    label = "Queue",
+                    icon = com.picxy.download.manager.ui.PdmIcons.Stack,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onQueue(url, connections) }
+                )
+            }
 
             Spacer(Modifier.height(Space.sm))
 
+            Text(
+                text = "Start downloads now · Queue only adds it to the list",
+                style = MaterialTheme.typography.bodySmall,
+                color = Pdm.Faint
+            )
+
+            Spacer(Modifier.height(Space.md))
+
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 GhostButton(
-                    label = "Copy",
+                    label = "Copy link",
                     icon = com.picxy.download.manager.ui.PdmIcons.Copy,
                     modifier = Modifier.weight(1f),
                     onClick = {
@@ -193,7 +211,7 @@ fun LinkSheet(
 fun LinkPickerSheet(
     links: List<LinkInfo>,
     onDismiss: () -> Unit,
-    onAdd: (List<String>) -> Unit
+    onAdd: (List<String>, Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selected = remember { mutableStateListOf<String>() }
@@ -288,10 +306,15 @@ fun LinkPickerSheet(
                     }
                 )
                 PrimaryButton(
-                    label = if (selected.isEmpty()) "Select links" else "Add ${selected.size}",
-                    modifier = Modifier.weight(1.6f),
+                    label = if (selected.isEmpty()) "Select links" else "Start ${selected.size}",
+                    modifier = Modifier.weight(1.3f),
                     enabled = selected.isNotEmpty(),
-                    onClick = { onAdd(selected.toList()) }
+                    onClick = { onAdd(selected.toList(), true) }
+                )
+                GhostButton(
+                    label = "Queue",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onAdd(selected.toList(), false) }
                 )
             }
         }

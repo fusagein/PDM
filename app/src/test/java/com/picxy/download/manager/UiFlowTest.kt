@@ -23,8 +23,9 @@ class UiFlowTest {
         compose.onNodeWithText("Nothing in the queue").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("New download").performClick()
-        compose.onNodeWithText("Start download").assertIsDisplayed()
+        compose.onNodeWithText("Start").assertIsDisplayed()
         compose.onNodeWithText("Paste a link to continue").assertIsDisplayed()
+        compose.onNodeWithText("New download").assertExists()
     }
 
     @Test
@@ -43,15 +44,28 @@ class UiFlowTest {
     }
 
     @Test
-    fun settings_screen_opens_with_sections() {
+    fun settings_is_a_menu_of_categories_that_open() {
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.onNodeWithText("Downloading").assertExists()
+        compose.onNodeWithText("Notifications").assertExists()
+        compose.onNodeWithText("Automation").assertExists()
+        compose.onNodeWithText("Scheduler").assertExists()
+        compose.onNodeWithText("Browser").assertExists()
+        compose.onNodeWithText("Data").assertExists()
+
+        compose.onNodeWithText("Downloading").performClick()
         compose.onNodeWithText("Folder for files").assertExists()
         compose.onNodeWithText("Simultaneous downloads").assertExists()
-        compose.onNodeWithText("AUTOMATION").assertExists()
-        compose.onNodeWithText("SCHEDULER").assertExists()
-        compose.onNodeWithText("BROWSER").assertExists()
-        compose.onNodeWithText("DATA").assertExists()
+        compose.onNodeWithText("Threads per download").assertExists()
+    }
+
+    @Test
+    fun browser_settings_open() {
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Browser").performClick()
+        compose.onNodeWithText("AdBlock").assertExists()
+        compose.onNodeWithText("Desktop user agent").assertExists()
     }
 
     @Test

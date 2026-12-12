@@ -106,6 +106,28 @@ class EngineTest {
     }
 
     @Test
+    fun queued_links_do_not_start_until_asked() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = DownloadStore(context)
+        val settings = SettingsStore(context)
+        val engine = DownloadEngine(context, store, settings)
+
+        val url = server.url("/file.bin").toString()
+        // "Queue": added to the list, but must not transfer anything.
+        val id = engine.enqueue(url, "held.bin", 4, startNow = false) ?: error("enqueue failed")
+        Thread.sleep(900)
+        val held = store.get(id)!!
+        assertEquals(DStatus.HELD, held.status)
+        assertEquals(0L, held.done)
+
+        // "Start": now it runs to completion.
+        engine.start(id)
+        val done = await(store, id)
+        assertEquals(DStatus.COMPLETED, done.status)
+        assertEquals(sha256(payload), done.checksum)
+    }
+
+    @Test
     fun rejects_invalid_urls() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = DownloadStore(context)

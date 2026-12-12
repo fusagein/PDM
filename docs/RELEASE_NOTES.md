@@ -1,79 +1,56 @@
-# PDM 1.2.0
+# PDM 1.4.0
 
-This release fixes the crash that 1.1.0 shipped with — using the stack trace from a real
-device — and adds the settings and navigation of a desktop-class download manager.
+Two changes you asked for: every link now offers **Start** or **Queue**, and the whole shell
+follows the layout of the reference screenshots — in the same black-and-white palette.
 
-### The crash, and why it happened
+### Start or Queue
 
-```
-android.app.RemoteServiceException$ForegroundServiceDidNotStartInTimeException:
-  Context.startForegroundService() did not then call Service.startForeground()
-```
+When a link is picked — in the browser, in the long-press popup, from "links on page", or from
+the paste sheet — you now get two actions:
 
-Android gives a service started with `startForegroundService()` a few seconds to call
-`startForeground()`. If it does not — because the promotion threw, or because the process was
-restarted by `START_STICKY` while the app was in the background — the OS kills the process on the
-main thread. That is what "PDM keeps stopping" was.
+- **Start** — added to the queue and transfers immediately (subject to your concurrency limit).
+- **Queue** — added to the list but **held**: nothing is transferred until you press play.
 
-Fixed by four changes:
+Held items are a first-class state (`HELD`), not a paused download: they are not picked up by the
+queue pump, they do not keep the foreground service alive, and they survive a restart. Press the
+play button on the row (or the detail sheet) to release them.
 
-1. **Never promote from the background.** `DownloadService.nudge()` only calls
-   `startForegroundService()` while an activity is visible (`AppForeground`). If the service is
-   already running it uses a plain `startService()`, which has no promotion deadline.
-2. **Fail cleanly.** If `startForeground()` throws anyway, the service stops itself immediately
-   instead of leaving the system waiting for a promotion that will never come.
-3. **`START_STICKY` → `START_NOT_STICKY`.** The OS no longer restarts the service in the
-   background without the app open.
-4. The foreground type (`dataSync`) is passed explicitly on every API level that supports it.
+### Shell layout, matching the reference
 
-If PDM ever dies again, the crash screen shows the exact trace with Copy / Share.
+**Home**
 
-### Settings, rebuilt (ADM-style)
+- Top bar exactly as in the reference: hamburger menu, large screen title (`Queue` / `Finished`),
+  then search, help and filter on the right, with the live speed under the title.
+- Bottom bar with seven controls: pause/resume all, settings, browser, the outlined **+**,
+  **Queue** and **Finished** (each with a count badge and a label), and sort.
+- Clipboard bar above the bottom bar: *"PDM pasted from your clipboard"* with an add action and
+  a dismiss cross.
+- The hamburger opens a drawer with the sections and a live speed readout.
 
-| Section | What is inside |
-|---|---|
-| **Downloading** | folder for files (system folder picker, persisted), simultaneous downloads, threads per download, catalogue into folders |
-| **Notifications** | progress card, sound when finished, vibration |
-| **Automation** | auto-start downloads on open, auto-stop service, auto-retry with 0/1/2/5 attempts |
-| **Scheduler** | run only between a start and stop hour, crossing midnight |
-| **Network & bandwidth** | Wi-Fi only, speed cap, user agent |
-| **Interface** | compact rows, live speed on cards, clipboard suggestions, SHA-256, overwrite |
-| **Storage** | downloaded / finished / cache stats, clear completed, clear cache |
-| **Data** | export download list (JSON), export settings, reset settings |
-| **Diagnostics** | last crash log |
-| **About** | version and credits |
+**Settings**
 
-**Folder for files** really works: pick any directory with the storage access framework, the
-grant is persisted, and finished downloads are written straight into it.
+- Now a menu of nine categories, each with an icon chip, a title and a one-line summary —
+  `Folder for files • Simultaneous downloads • Threads per download`, and so on.
+- Tapping a category opens its own page with the real controls: downloading, notifications,
+  automation, cataloguing, scheduler, interface, browser, data, about.
+- Every row is a full-width hairline list; switches, chips and steppers are the same components
+  used everywhere else.
 
-**Catalogue into folders** sorts output into `Video`, `Music`, `Images`, `Documents`, `Archives`,
-`Programs` and `Other`, under `Downloads/PDM`.
-
-**Export** writes `pdm-downloads.json` and `pdm-settings.json` and opens the share sheet.
-
-### Navigation
-
-The home screen now matches a desktop download manager:
-
-- bottom bar with **pause/resume all**, **settings**, a big **add** button, and **Queue** /
-  **Finished** tabs that carry live counts;
-- the header shows what you are looking at (`QUEUE` / `FINISHED`), the live speed graph, search
-  and a help sheet;
-- a sort control with newest / oldest / name / size;
-- a clipboard banner ("PDM found a link in your clipboard") instead of a silent toast.
+Colour is unchanged: `#0A0B0D` canvas, one near-white text tone, hairline structure. The
+reference uses coloured category bubbles; here they are monochrome chips so the palette stays
+black and white.
 
 ### Verified
 
-11 tests, all green, run by CI before every release:
+15 tests, all green, run by CI before the APK is built. New in this release:
 
 ```
-EngineTest        2  real 3 MB download over parallel ranges, assembled + SHA-256 matched
-SettingsTest      2  settings JSON round-trip, catalogue folder mapping
-LaunchTest        1  activity composes and renders
-UiFlowTest        5  empty state, add sheet, bottom-bar tabs, settings, help, search
-IconsTest         1  all 32 Tabler icons parse
+EngineTest.queued_links_do_not_start_until_asked
+  ↳ a queued link stays HELD with 0 bytes transferred, then completes after start()
+UiFlowTest.settings_is_a_menu_of_categories_that_open
+UiFlowTest.browser_settings_open
 ```
 
 ### Install
 
-Same signing key — installs straight over 1.1.0.
+Same signing key — installs straight over 1.3.0.

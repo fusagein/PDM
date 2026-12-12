@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,11 +37,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,17 +53,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +79,7 @@ import com.picxy.download.manager.util.Fmt
 import com.picxy.download.manager.util.UrlKit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 
 private enum class Screen { HOME, BROWSER, SETTINGS }
@@ -112,6 +116,7 @@ fun PdmRoot(
     var query by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
     var clipboardLink by remember { mutableStateOf<String?>(null) }
+    var clipboardDismissed by remember { mutableStateOf(false) }
 
     val pending by pendingUrl.collectAsStateWithLifecycle()
     LaunchedEffect(pending) {
@@ -159,13 +164,7 @@ fun PdmRoot(
         }
     }
 
-    BackHandler(enabled = screen != Screen.HOME) {
-        screen = Screen.HOME
-    }
-    BackHandler(enabled = screen == Screen.HOME && searching) {
-        searching = false
-        query = ""
-    }
+    BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
 
     AnimatedContent(
         targetState = screen,
@@ -187,8 +186,8 @@ fun PdmRoot(
                 desktopMode = settings.desktopMode,
                 defaultConnections = settings.connections,
                 onExit = { screen = Screen.HOME },
-                onEnqueue = { urls, connections ->
-                    urls.forEach { app.engine.enqueue(it, null, connections) }
+                onEnqueue = { urls, connections, startNow ->
+                    urls.forEach { app.engine.enqueue(it, null, connections, startNow) }
                     tabs = 0
                     screen = Screen.HOME
                 },
@@ -221,103 +220,176 @@ fun PdmRoot(
                 onBack = { screen = Screen.HOME }
             )
 
-            Screen.HOME -> Column(Modifier.fillMaxSize().background(Pdm.Ink)) {
-                HomeHeader(
-                    activeCount = active.size,
-                    speed = items.sumOf { it.speed },
-                    history = history,
-                    searching = searching,
-                    query = query,
-                    onQuery = { query = it },
-                    onSearchToggle = {
-                        searching = !searching
-                        if (!searching) query = ""
-                    },
-                    onSettings = { screen = Screen.SETTINGS },
-                    onHelp = { showHelp = true }
-                )
+            Screen.HOME -> {
+                val drawerState = rememberDrawerState(DrawerValue.Closed)
+                val scope = rememberCoroutineScope()
 
-                SummaryStrip(
-                    tab = tabs,
-                    visible = visible,
-                    sort = sort,
-                    onSort = { sortOpen = !sortOpen },
-                    sortOpen = sortOpen,
-                    onPickSort = {
-                        sort = it
-                        sortOpen = false
-                    }
-                )
-
-                clipboardLink?.let { link ->
-                    if (!showAdd && screen == Screen.HOME) {
-                        ClipboardBanner(
-                            name = UrlKit.guessName(link),
-                            onAdd = {
-                                draft = link
-                                showAdd = true
-                                clipboardLink = null
-                            },
-                            onDismiss = { clipboardLink = null }
-                        )
-                    }
-                }
-
-                Box(Modifier.weight(1f)) {
-                    if (visible.isEmpty()) {
-                        EmptyState(
-                            tab = tabs,
-                            searching = query.isNotBlank(),
-                            onAdd = { showAdd = true },
-                            onBrowse = { screen = Screen.BROWSER }
-                        )
-                    } else {
-                        LazyColumn(
-                            state = rememberLazyListState(),
-                            contentPadding = PaddingValues(bottom = Space.lg),
-                            modifier = Modifier.fillMaxSize()
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            drawerContainerColor = Pdm.Surface,
+                            drawerShape = RoundedCornerShape(topEnd = Radius.lg, bottomEnd = Radius.lg),
+                            modifier = Modifier.fillMaxHeight().width(280.dp)
                         ) {
-                            items(items = visible, key = { it.id }) { item ->
-                                DownloadRow(
-                                    item = item,
-                                    compact = settings.compactRows,
-                                    showSpeed = settings.showSpeed,
-                                    onPause = { app.engine.pause(item.id) },
-                                    onResume = {
-                                        if (item.status == DStatus.FAILED) app.engine.retry(item.id)
-                                        else app.engine.start(item.id)
-                                    },
-                                    onRetry = { app.engine.retry(item.id) },
-                                    onDetails = { detailId = item.id },
-                                    modifier = Modifier.animateItemPlacement(
-                                        spring(dampingRatio = 0.85f, stiffness = 420f)
+                            DrawerContent(
+                                activeCount = active.size,
+                                completedCount = completed.size,
+                                speed = items.sumOf { it.speed },
+                                onQueue = { tabs = 0; scope.launch { drawerState.close() } },
+                                onFinished = { tabs = 1; scope.launch { drawerState.close() } },
+                                onBrowser = { screen = Screen.BROWSER; scope.launch { drawerState.close() } },
+                                onSettings = { screen = Screen.SETTINGS; scope.launch { drawerState.close() } },
+                                onHelp = { showHelp = true; scope.launch { drawerState.close() } },
+                                onPauseAll = {
+                                    app.engine.pauseAll()
+                                    scope.launch { drawerState.close() }
+                                }
+                            )
+                        }
+                    }
+                ) {
+                    Column(Modifier.fillMaxSize().background(Pdm.Ink)) {
+                        TopBar(
+                            title = if (tabs == 0) "Queue" else "Finished",
+                            speed = items.sumOf { it.speed },
+                            onMenu = { scope.launch { drawerState.open() } },
+                            onSearch = {
+                                searching = !searching
+                                if (!searching) query = ""
+                            },
+                            onHelp = { showHelp = true },
+                            onFilter = { sortOpen = true },
+                            sortOpen = sortOpen,
+                            sort = sort,
+                            onPickSort = {
+                                sort = it
+                                sortOpen = false
+                            }
+                        )
+
+                        AnimatedVisibility(
+                            visible = searching,
+                            enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+                            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Space.lg)
+                                    .padding(bottom = Space.md)
+                                    .height(38.dp)
+                                    .background(Pdm.Surface, RoundedCornerShape(Radius.sm))
+                                    .border(1.dp, Pdm.Hair, RoundedCornerShape(Radius.sm))
+                                    .padding(horizontal = Space.md),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(PdmIcons.Search, null, Modifier.size(13.dp), tint = Pdm.Faint)
+                                Spacer(Modifier.width(Space.sm))
+                                Box(Modifier.weight(1f)) {
+                                    if (query.isEmpty()) {
+                                        Text(
+                                            "Search name or URL",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Pdm.Faint
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = query,
+                                        onValueChange = { query = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            fontFamily = Inter,
+                                            fontSize = 12.5.sp,
+                                            color = Pdm.Text
+                                        ),
+                                        cursorBrush = SolidColor(Pdm.White),
+                                        modifier = Modifier.fillMaxWidth()
                                     )
-                                )
-                                if (item.status != DStatus.COMPLETED) {
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Pdm.HairSoft))
                                 }
                             }
                         }
+
+                        Box(Modifier.weight(1f)) {
+                            if (visible.isEmpty()) {
+                                EmptyState(
+                                    tab = tabs,
+                                    searching = query.isNotBlank(),
+                                    onAdd = { showAdd = true },
+                                    onBrowse = { screen = Screen.BROWSER }
+                                )
+                            } else {
+                                LazyColumn(
+                                    state = rememberLazyListState(),
+                                    contentPadding = PaddingValues(bottom = Space.md),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(items = visible, key = { it.id }) { item ->
+                                        DownloadRow(
+                                            item = item,
+                                            compact = settings.compactRows,
+                                            showSpeed = settings.showSpeed,
+                                            onPause = { app.engine.pause(item.id) },
+                                            onResume = {
+                                                if (item.status == DStatus.FAILED) app.engine.retry(item.id)
+                                                else app.engine.start(item.id)
+                                            },
+                                            onRetry = { app.engine.retry(item.id) },
+                                            onDetails = { detailId = item.id },
+                                            modifier = Modifier.animateItemPlacement(
+                                                spring(dampingRatio = 0.85f, stiffness = 420f)
+                                            )
+                                        )
+                                        if (item.status != DStatus.COMPLETED) {
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(1.dp)
+                                                    .background(Pdm.HairSoft)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        clipboardLink?.let { link ->
+                            if (!clipboardDismissed && !showAdd) {
+                                ClipboardSnackbar(
+                                    onAdd = {
+                                        draft = link
+                                        showAdd = true
+                                        clipboardLink = null
+                                    },
+                                    onDismiss = {
+                                        clipboardDismissed = true
+                                        clipboardLink = null
+                                    }
+                                )
+                            }
+                        }
+
+                        BottomBar(
+                            tabs = tabs,
+                            activeCount = active.size,
+                            completedCount = completed.size,
+                            anyRunning = active.any {
+                                it.status == DStatus.DOWNLOADING || it.status == DStatus.CONNECTING
+                            },
+                            onTabs = { tabs = it },
+                            onPauseAll = {
+                                if (active.any {
+                                        it.status == DStatus.DOWNLOADING || it.status == DStatus.CONNECTING
+                                    }
+                                ) app.engine.pauseAll() else app.engine.resumeAll()
+                            },
+                            onAdd = { showAdd = true },
+                            onBrowser = { screen = Screen.BROWSER },
+                            onSettings = { screen = Screen.SETTINGS },
+                            onList = { sortOpen = true }
+                        )
                     }
                 }
-
-                BottomBar(
-                    tabs = tabs,
-                    activeCount = active.size,
-                    completedCount = completed.size,
-                    anyRunning = active.any {
-                        it.status == DStatus.DOWNLOADING || it.status == DStatus.CONNECTING
-                    },
-                    onTabs = { tabs = it },
-                    onPauseAll = {
-                        if (active.any {
-                                it.status == DStatus.DOWNLOADING || it.status == DStatus.CONNECTING
-                            }
-                        ) app.engine.pauseAll() else app.engine.resumeAll()
-                    },
-                    onAdd = { showAdd = true },
-                    onBrowser = { screen = Screen.BROWSER }
-                )
             }
         }
     }
@@ -344,8 +416,8 @@ fun PdmRoot(
                 showAdd = false
                 draft = ""
             },
-            onStart = { links, connections ->
-                links.forEach { app.engine.enqueue(it, null, connections) }
+            onStart = { links, connections, startNow ->
+                links.forEach { app.engine.enqueue(it, null, connections, startNow) }
                 showAdd = false
                 draft = ""
                 clipboardLink = null
@@ -360,210 +432,88 @@ fun PdmRoot(
 private fun dirSize(dir: File): Long =
     if (!dir.exists()) 0L else dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
-/* ------------------------------------------------------------------ header */
+/* ------------------------------------------------------------------ chrome */
 
 @Composable
-private fun HomeHeader(
-    activeCount: Int,
+private fun TopBar(
+    title: String,
     speed: Long,
-    history: List<Float>,
-    searching: Boolean,
-    query: String,
-    onQuery: (String) -> Unit,
-    onSearchToggle: () -> Unit,
-    onSettings: () -> Unit,
-    onHelp: () -> Unit
+    onMenu: () -> Unit,
+    onSearch: () -> Unit,
+    onHelp: () -> Unit,
+    onFilter: () -> Unit,
+    sortOpen: Boolean,
+    sort: SortMode,
+    onPickSort: (SortMode) -> Unit
 ) {
-    Column(Modifier.statusBarsPadding()) {
+    Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = Space.page),
+                .statusBarsPadding()
+                .height(56.dp)
+                .padding(horizontal = Space.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
+            IconCircle(
+                icon = PdmIcons.Menu,
+                contentDescription = "Menu",
+                onClick = onMenu,
+                size = 40.dp,
+                iconSize = 20.dp,
+                bordered = false
+            )
+            Spacer(Modifier.width(Space.sm))
+            Column {
                 Text(
-                    text = "PDM",
-                    style = MaterialTheme.typography.displayMedium,
+                    text = title,
+                    style = MaterialTheme.typography.displayMedium.copy(fontSize = 21.sp),
                     color = Pdm.Text
                 )
-                Text(
-                    text = if (activeCount == 0) "NO ACTIVE DOWNLOADS" else "$activeCount ACTIVE",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp),
-                    color = Pdm.Faint
-                )
+                if (speed > 0L) {
+                    Text(
+                        text = Fmt.speed(speed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Pdm.Faint
+                    )
+                }
             }
+            Spacer(Modifier.weight(1f))
 
-            SpeedSpark(
-                samples = history.toList().ifEmpty { listOf(0f, 0f) },
-                modifier = Modifier.size(46.dp, 20.dp),
-                color = if (speed > 0L) Pdm.Text else Pdm.Faint
-            )
-            Spacer(Modifier.width(Space.sm))
-            Text(
-                text = Fmt.speed(speed),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (speed > 0L) Pdm.Text else Pdm.Faint
-            )
+            IconCircle(PdmIcons.Search, "Search", onSearch, size = 40.dp, iconSize = 19.dp, bordered = false)
+            IconCircle(PdmIcons.Help, "Help", onHelp, size = 40.dp, iconSize = 19.dp, bordered = false)
 
-            Spacer(Modifier.width(Space.md))
-            IconCircle(PdmIcons.Search, "Search", onSearchToggle, size = 34.dp, iconSize = 15.dp)
-            Spacer(Modifier.width(Space.sm))
-            IconCircle(PdmIcons.Help, "Help", onHelp, size = 34.dp, iconSize = 15.dp)
-            Spacer(Modifier.width(Space.sm))
-            IconCircle(PdmIcons.Gear, "Settings", onSettings, size = 34.dp, iconSize = 15.dp)
-        }
-
-        AnimatedVisibility(
-            visible = searching,
-            enter = expandVertically(tween(180)) + fadeIn(tween(160)),
-            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.page)
-                    .padding(bottom = Space.md)
-                    .height(38.dp)
-                    .background(Pdm.Surface, RoundedCornerShape(Radius.sm))
-                    .border(1.dp, Pdm.Hair, RoundedCornerShape(Radius.sm))
-                    .padding(horizontal = Space.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(PdmIcons.Search, null, Modifier.size(13.dp), tint = Pdm.Faint)
-                Spacer(Modifier.width(Space.sm))
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text("Search name or URL", style = MaterialTheme.typography.bodySmall, color = Pdm.Faint)
+            Box {
+                IconCircle(
+                    icon = PdmIcons.Filter,
+                    contentDescription = "Filter",
+                    onClick = onFilter,
+                    size = 40.dp,
+                    iconSize = 19.dp,
+                    bordered = false
+                )
+                DropdownMenu(
+                    expanded = sortOpen,
+                    onDismissRequest = { },
+                    modifier = Modifier.background(Pdm.SurfaceAlt)
+                ) {
+                    SortMode.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (mode == sort) Pdm.Text else Pdm.Muted
+                                )
+                            },
+                            onClick = { onPickSort(mode) }
+                        )
                     }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQuery,
-                        singleLine = true,
-                        textStyle = TextStyle(fontFamily = Inter, fontSize = 12.5.sp, color = Pdm.Text),
-                        cursorBrush = SolidColor(Pdm.White),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-        Hairline()
-    }
-}
-
-@Composable
-private fun SummaryStrip(
-    tab: Int,
-    visible: List<com.picxy.download.manager.data.DownloadItem>,
-    sort: SortMode,
-    sortOpen: Boolean,
-    onSort: () -> Unit,
-    onPickSort: (SortMode) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .padding(horizontal = Space.page),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = if (tab == 0) "QUEUE" else "FINISHED",
-            style = MaterialTheme.typography.labelSmall,
-            color = Pdm.Muted
-        )
-        Spacer(Modifier.width(Space.md))
-        Text(
-            text = buildString {
-                append(visible.size)
-                val bytes = visible.sumOf { if (it.total > 0) it.total else it.done }
-                if (bytes > 0) append("  ·  ").append(Fmt.bytes(bytes))
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = Pdm.Faint,
-            modifier = Modifier.weight(1f)
-        )
-        Box {
-            Row(
-                modifier = Modifier
-                    .clickable(onClick = onSort)
-                    .padding(Space.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(PdmIcons.Sort, null, Modifier.size(12.dp), tint = Pdm.Faint)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = sort.label,
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
-                    color = Pdm.Faint
-                )
-            }
-            DropdownMenu(
-                expanded = sortOpen,
-                onDismissRequest = { },
-                modifier = Modifier.background(Pdm.SurfaceAlt)
-            ) {
-                SortMode.entries.forEach { mode ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (mode == sort) Pdm.Text else Pdm.Muted
-                            )
-                        },
-                        onClick = { onPickSort(mode) }
-                    )
                 }
             }
         }
     }
-    Hairline()
 }
-
-@Composable
-private fun ClipboardBanner(name: String, onAdd: () -> Unit, onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Pdm.Surface)
-            .padding(horizontal = Space.page, vertical = Space.md),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(PdmIcons.Clipboard, null, Modifier.size(14.dp), tint = Pdm.Muted)
-        Spacer(Modifier.width(Space.md))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "Link in clipboard",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                color = Pdm.Faint
-            )
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodySmall,
-                color = Pdm.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Text(
-            text = "Add",
-            style = MaterialTheme.typography.labelLarge,
-            color = Pdm.White,
-            modifier = Modifier.clickable(onClick = onAdd).padding(Space.sm)
-        )
-        Text(
-            text = "Dismiss",
-            style = MaterialTheme.typography.labelMedium,
-            color = Pdm.Faint,
-            modifier = Modifier.clickable(onClick = onDismiss).padding(Space.sm)
-        )
-    }
-    Hairline()
-}
-
-/* ------------------------------------------------------------------ bottom bar */
 
 @Composable
 private fun BottomBar(
@@ -574,105 +524,239 @@ private fun BottomBar(
     onTabs: (Int) -> Unit,
     onPauseAll: () -> Unit,
     onAdd: () -> Unit,
-    onBrowser: () -> Unit
+    onBrowser: () -> Unit,
+    onSettings: () -> Unit,
+    onList: () -> Unit
 ) {
     Column {
-        Hairline()
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Pdm.Hair))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Pdm.Surface)
                 .navigationBarsPadding()
-                .padding(horizontal = Space.md, vertical = Space.sm),
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            BarItem(
-                icon = if (anyRunning) PdmIcons.Pause else PdmIcons.Play,
-                label = if (anyRunning) "Pause" else "Resume",
+            BarIcon(
+                icon = if (anyRunning) PdmIcons.Pause else PdmIcons.Power,
+                label = null,
+                desc = if (anyRunning) "Pause all" else "Resume all",
                 onClick = onPauseAll
             )
-            BarItem(
-                icon = PdmIcons.Stack,
-                label = "Queue",
-                badge = activeCount,
-                selected = tabs == 0,
-                onClick = { onTabs(0) }
-            )
+            BarIcon(PdmIcons.Gear, null, desc = "Settings", onClick = onSettings)
+            BarIcon(PdmIcons.World, null, desc = "Browser", onClick = onBrowser)
 
             Box(
                 modifier = Modifier
-                    .size(50.dp)
-                    .background(Pdm.White, CircleShape)
+                    .size(44.dp)
+                    .border(1.6.dp, Pdm.Text, CircleShape)
                     .clickable { onAdd() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(PdmIcons.Add, "New download", Modifier.size(22.dp), tint = Pdm.OnWhite)
+                Icon(PdmIcons.Add, "New download", Modifier.size(20.dp), tint = Pdm.Text)
             }
 
-            BarItem(
+            BarIcon(
+                icon = PdmIcons.Play,
+                label = "Queue",
+                desc = "Queue",
+                badge = activeCount,
+                selected = tabs == 0,
+                onClick = { onTabs(0) },
+                circled = true
+            )
+            BarIcon(
                 icon = PdmIcons.Check,
                 label = "Finished",
+                desc = "Finished",
                 badge = completedCount,
                 selected = tabs == 1,
-                onClick = { onTabs(1) }
+                onClick = { onTabs(1) },
+                circled = true
             )
-            BarItem(
-                icon = PdmIcons.Link,
-                label = "Browser",
-                onClick = onBrowser
+            BarIcon(PdmIcons.List, null, desc = "Sort", onClick = onList)
+        }
+    }
+}
+
+@Composable
+private fun BarIcon(
+    icon: ImageVector,
+    label: String?,
+    desc: String,
+    onClick: () -> Unit,
+    badge: Int = 0,
+    selected: Boolean = false,
+    circled: Boolean = false
+) {
+    Column(
+        modifier = Modifier
+            .width(if (label == null) 40.dp else 58.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+            Box(
+                modifier = Modifier
+                    .size(if (label == null) 24.dp else 26.dp)
+                    .then(if (circled) Modifier.border(1.4.dp, if (selected) Pdm.Text else Pdm.Faint, CircleShape) else Modifier),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = desc,
+                    modifier = Modifier.size(if (circled) 12.dp else 21.dp),
+                    tint = if (selected) Pdm.Text else Pdm.Faint
+                )
+            }
+            if (badge > 0) {
+                Box(
+                    modifier = Modifier
+                        .background(Pdm.Text, CircleShape)
+                        .padding(horizontal = 3.dp, vertical = 0.5.dp)
+                ) {
+                    Text(
+                        text = if (badge > 99) "99" else badge.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 7.5.sp,
+                            letterSpacing = 0.sp
+                        ),
+                        color = Pdm.OnWhite
+                    )
+                }
+            }
+        }
+        if (label != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.sp),
+                color = if (selected) Pdm.Text else Pdm.Faint
             )
         }
     }
 }
 
 @Composable
-private fun BarItem(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    badge: Int = 0,
-    selected: Boolean = false
-) {
-    Column(
+private fun ClipboardSnackbar(onAdd: () -> Unit, onDismiss: () -> Unit) {
+    Row(
         modifier = Modifier
-            .width(62.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .fillMaxWidth()
+            .background(Pdm.Elevated)
+            .padding(start = Space.lg, end = Space.sm, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(20.dp),
-                tint = if (selected) Pdm.Text else Pdm.Faint
-            )
-            if (badge > 0) {
-                Box(
-                    modifier = Modifier
-                        .background(if (selected) Pdm.White else Pdm.SurfaceAlt, CircleShape)
-                        .border(1.dp, if (selected) Pdm.White else Pdm.Hair, CircleShape)
-                        .padding(horizontal = 3.dp, vertical = 1.dp)
-                ) {
-                    Text(
-                        text = if (badge > 99) "99" else badge.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.sp),
-                        color = if (selected) Pdm.OnWhite else Pdm.Muted
-                    )
-                }
+        Text(
+            text = "PDM pasted from your clipboard",
+            style = MaterialTheme.typography.titleMedium,
+            color = Pdm.Text,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "Add",
+            style = MaterialTheme.typography.labelLarge,
+            color = Pdm.White,
+            modifier = Modifier.clickable(onClick = onAdd).padding(Space.sm)
+        )
+        IconCircle(PdmIcons.Close, "Dismiss", onDismiss, size = 30.dp, iconSize = 12.dp, bordered = false)
+    }
+}
+
+@Composable
+private fun DrawerContent(
+    activeCount: Int,
+    completedCount: Int,
+    speed: Long,
+    onQueue: () -> Unit,
+    onFinished: () -> Unit,
+    onBrowser: () -> Unit,
+    onSettings: () -> Unit,
+    onHelp: () -> Unit,
+    onPauseAll: () -> Unit
+) {
+    Column(Modifier.fillMaxHeight().padding(horizontal = Space.md)) {
+        Spacer(Modifier.statusBarsPadding())
+        Spacer(Modifier.height(Space.lg))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(Pdm.White, RoundedCornerShape(Radius.sm)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(PdmIcons.Download, null, Modifier.size(18.dp), tint = Pdm.OnWhite)
+            }
+            Spacer(Modifier.width(Space.md))
+            Column {
+                Text("PDM", style = MaterialTheme.typography.headlineSmall, color = Pdm.Text)
+                Text(
+                    text = if (speed > 0) Fmt.speed(speed) else "Idle",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pdm.Faint
+                )
             }
         }
-        Spacer(Modifier.height(3.dp))
+
+        Spacer(Modifier.height(Space.xl))
+        Hairline()
+        Spacer(Modifier.height(Space.sm))
+
+        DrawerItem(PdmIcons.Stack, "Queue", activeCount.toString(), onQueue)
+        DrawerItem(PdmIcons.Check, "Finished", completedCount.toString(), onFinished)
+        DrawerItem(PdmIcons.World, "Browser", "", onBrowser)
+        DrawerItem(PdmIcons.Gear, "Settings", "", onSettings)
+        DrawerItem(PdmIcons.Help, "Help", "", onHelp)
+
+        Spacer(Modifier.height(Space.sm))
+        Hairline()
+        Spacer(Modifier.height(Space.sm))
+        DrawerItem(PdmIcons.Pause, "Pause everything", "", onPauseAll)
+
+        Spacer(Modifier.weight(1f))
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.2.sp),
-            color = if (selected) Pdm.Text else Pdm.Faint
+            text = "Version ${com.picxy.download.manager.BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.bodySmall,
+            color = Pdm.Faint,
+            modifier = Modifier.padding(bottom = Space.xl)
         )
     }
 }
 
-/* ------------------------------------------------------------------ empty */
+@Composable
+private fun DrawerItem(
+    icon: ImageVector,
+    label: String,
+    trailing: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = Space.sm, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = Pdm.Muted)
+        Spacer(Modifier.width(Space.md))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = Pdm.Text,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailing.isNotBlank()) {
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.bodySmall,
+                color = Pdm.Faint
+            )
+        }
+    }
+}
 
 @Composable
 private fun EmptyState(tab: Int, searching: Boolean, onAdd: () -> Unit, onBrowse: () -> Unit) {
@@ -688,7 +772,7 @@ private fun EmptyState(tab: Int, searching: Boolean, onAdd: () -> Unit, onBrowse
                 else -> PdmIcons.Check
             },
             contentDescription = null,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(24.dp),
             tint = Pdm.Faint
         )
         Spacer(Modifier.height(Space.lg))
@@ -699,47 +783,47 @@ private fun EmptyState(tab: Int, searching: Boolean, onAdd: () -> Unit, onBrowse
                 else -> "Nothing finished yet"
             },
             style = MaterialTheme.typography.headlineSmall,
-            color = Pdm.Text
+            color = Pdm.Muted
         )
         Spacer(Modifier.height(Space.sm))
         Text(
             text = when {
                 searching -> "Try a different name or URL."
-                tab == 0 -> "Paste a link, or browse the web inside PDM and send links to the queue."
+                tab == 0 -> "Paste a link, or browse inside PDM and send links to the queue."
                 else -> "Finished files are saved to Downloads/PDM."
             },
             style = MaterialTheme.typography.bodyMedium,
-            color = Pdm.Muted,
+            color = Pdm.Faint,
             textAlign = TextAlign.Center,
             modifier = Modifier.width(280.dp)
         )
-        Spacer(Modifier.height(Space.xl))
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            if (!searching) {
+        if (!searching) {
+            Spacer(Modifier.height(Space.xl))
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Row(
                     modifier = Modifier
-                        .height(44.dp)
+                        .height(42.dp)
                         .background(Pdm.White, RoundedCornerShape(Radius.sm))
                         .clickable { onAdd() }
                         .padding(horizontal = Space.lg),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(PdmIcons.Add, null, Modifier.size(15.dp), tint = Pdm.OnWhite)
+                    Icon(PdmIcons.Add, null, Modifier.size(14.dp), tint = Pdm.OnWhite)
                     Spacer(Modifier.width(Space.sm))
                     Text("Add link", style = MaterialTheme.typography.labelLarge, color = Pdm.OnWhite)
                 }
                 Row(
                     modifier = Modifier
-                        .height(44.dp)
+                        .height(42.dp)
                         .background(Pdm.Surface, RoundedCornerShape(Radius.sm))
                         .border(1.dp, Pdm.Hair, RoundedCornerShape(Radius.sm))
                         .clickable { onBrowse() }
                         .padding(horizontal = Space.lg),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(PdmIcons.Link, null, Modifier.size(15.dp), tint = Pdm.Text)
+                    Icon(PdmIcons.World, null, Modifier.size(14.dp), tint = Pdm.Text)
                     Spacer(Modifier.width(Space.sm))
-                    Text("Open browser", style = MaterialTheme.typography.labelLarge, color = Pdm.Text)
+                    Text("Browser", style = MaterialTheme.typography.labelLarge, color = Pdm.Text)
                 }
             }
         }

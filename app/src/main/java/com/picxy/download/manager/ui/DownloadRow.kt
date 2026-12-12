@@ -80,10 +80,16 @@ fun DownloadRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (item.status == DStatus.QUEUED || item.status == DStatus.PAUSED) {
+                    if (item.status == DStatus.HELD || item.status == DStatus.QUEUED ||
+                        item.status == DStatus.PAUSED
+                    ) {
                         Spacer(Modifier.width(Space.sm))
                         StateMark(
-                            text = if (item.status == DStatus.QUEUED) "Queued" else "Paused",
+                            text = when (item.status) {
+                                DStatus.HELD -> "Queued"
+                                DStatus.QUEUED -> "Waiting"
+                                else -> "Paused"
+                            },
                             color = Pdm.Faint
                         )
                     }
@@ -168,6 +174,7 @@ private fun metaLine(item: DownloadItem, showSpeed: Boolean): String = when (ite
         }
     }
     DStatus.CONNECTING -> "Connecting to ${item.host}"
+    DStatus.HELD -> "${item.host}  ·  queued, not started"
     DStatus.QUEUED -> "${item.host}  ·  ${Fmt.bytes(item.total)}"
     DStatus.PAUSED -> "${Fmt.bytes(item.done)} of ${Fmt.bytes(item.total)}  ·  ${Fmt.percent(item.progress)}"
     DStatus.COMPLETED -> "${Fmt.bytes(item.total)}  ·  ${Fmt.timeAgo(item.finishedAt)}  ·  Downloads/PDM"

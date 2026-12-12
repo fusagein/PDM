@@ -6,6 +6,8 @@ import org.json.JSONObject
  * Lifecycle states of a single download task.
  */
 enum class DStatus {
+    /** Added by the user but explicitly not started yet. */
+    HELD,
     QUEUED,
     CONNECTING,
     DOWNLOADING,

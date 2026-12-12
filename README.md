@@ -69,8 +69,11 @@ signal, or the process is killed.
 - Spring motion: press scaling, animated progress with a travelling sheen, a throughput sparkline,
   placement animation in the list.
 - **Tabler Icons** (outline set) converted to Compose `ImageVector`s — 28 glyphs, one stroke family.
-- ADM-style navigation: bottom bar with pause/resume all, settings, a big add button and
-  **Queue** / **Finished** tabs with live counts.
+- Shell matching a desktop download manager: top bar (menu · title · search · help · filter),
+  bottom bar (pause all · settings · browser · **+** · **Queue** · **Finished** · sort) with live
+  count badges, a clipboard bar and a navigation drawer.
+- **Start or Queue** — every link can be started immediately or parked in the list as *held*
+  until you press play.
 - Home: search, sort (newest/oldest/name/size), live queue hint, clipboard banner, batch add.
 - Detail sheet per download: source, size, connections, speed, retries, timings, URL with copy,
   checksum and state-aware actions.
@@ -95,12 +98,13 @@ signal, or the process is killed.
 ## Testing
 
 ```bash
-./gradlew testDebugUnitTest      # 13 tests, JVM only - no emulator needed
+./gradlew testDebugUnitTest      # 15 tests, JVM only - no emulator needed
 ```
 
 | Test | What it proves |
 |---|---|
 | `EngineTest.downloads_segmented_file_and_publishes_it` | a real 3 MB file is downloaded from a real HTTP server (MockWebServer) through parallel byte-range requests, assembled, checksum-matched and published |
+| `EngineTest.queued_links_do_not_start_until_asked` | a queued link stays held at 0 bytes, then completes after start() |
 | `EngineTest.rejects_invalid_urls` | bad input never creates a task |
 | `LaunchTest` | `MainActivity` composes and renders the home screen under Robolectric |
 | `AdBlockTest` | 87k rules load, ad hosts blocked, subdomains matched, normal sites pass |

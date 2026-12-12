@@ -70,11 +70,17 @@ class DownloadEngine(
 
     // ---------------------------------------------------------------- public API
 
-    fun enqueue(rawUrl: String, name: String? = null, connections: Int? = null): String? {
+    fun enqueue(
+        rawUrl: String,
+        name: String? = null,
+        connections: Int? = null,
+        startNow: Boolean = true
+    ): String? {
         val url = normalise(rawUrl) ?: return null
         val duplicate = store.items.value.firstOrNull { it.url == url && it.status != DStatus.FAILED }
         if (duplicate != null && duplicate.status != DStatus.COMPLETED) {
-            pump()
+            if (startNow && duplicate.status == DStatus.HELD) start(duplicate.id)
+            else pump()
             return duplicate.id
         }
         val id = UUID.randomUUID().toString().replace("-", "").take(12)
@@ -84,7 +90,8 @@ class DownloadEngine(
             url = url,
             name = fileName,
             mime = UrlKit.guessMime(fileName),
-            segments = (connections ?: settings.value.connections).coerceIn(1, 16)
+            segments = (connections ?: settings.value.connections).coerceIn(1, 16),
+            status = if (startNow) DStatus.QUEUED else DStatus.HELD
         )
         store.upsert(item)
         pump()

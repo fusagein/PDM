@@ -196,7 +196,7 @@ fun DownloadDetailSheet(
                         SheetButton("Retry", PdmIcons.Refresh, true, onRetry)
                         SheetButton("Remove", PdmIcons.Trash, false, onDelete)
                     }
-                    DStatus.PAUSED, DStatus.QUEUED -> {
+                    DStatus.HELD, DStatus.PAUSED, DStatus.QUEUED -> {
                         SheetButton("Resume", PdmIcons.Play, true, onResume)
                         SheetButton("Cancel", PdmIcons.Close, false, onDelete)
                     }
@@ -264,7 +264,8 @@ private fun InfoRow(label: String, value: String, mono: Boolean = false) {
 }
 
 private fun statusLabel(item: DownloadItem): String = when (item.status) {
-    DStatus.QUEUED -> "Queued"
+    DStatus.HELD -> "Queued — not started"
+    DStatus.QUEUED -> "Waiting in the queue"
     DStatus.CONNECTING -> "Connecting…"
     DStatus.DOWNLOADING -> "Downloading"
     DStatus.PAUSED -> "Paused"
